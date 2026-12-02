@@ -1,11 +1,11 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, History, Loader2, PenLine, Plus, Printer, RefreshCw, Save, Share2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, History, Loader2, PenLine, Plus, Printer, RefreshCw, Save, Share2, Trash2, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { RESUME_LANGS, RESUME_TEMPLATES, emptyResumeDoc, validateResumeDoc, type ResumeDoc, type ResumeLang, type ResumeTemplate, type ReviewItem, type ReviewStrength } from '@sdu/shared';
+import { RESUME_LANGS, RESUME_TEMPLATES, emptyResumeDoc, extractResumeDocSkills, validateResumeDoc, type ResumeDoc, type ResumeLang, type ResumeTemplate, type ReviewItem, type ReviewStrength } from '@sdu/shared';
 import { AiGate } from '../../components/AiGate';
 import { ResumePreview } from '../../components/ResumePreview';
-import { Card, LoadState, MatchBadge, btnGhost, btnPrimary } from '../../components/ui';
+import { Card, LoadState, MatchBadge, SkillChips, btnGhost, btnPrimary } from '../../components/ui';
 import { useConfirm } from '../../components/Confirm';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -144,6 +144,21 @@ export function ResumeEditor() {
   const [review, setReview] = useState<{ score: number; issues: ReviewItem[]; strengths: ReviewStrength[] } | null>(null);
   useEffect(() => { if (panel === 'review' && status === 'saved') api<typeof review>('GET', `/api/resume-docs/${id}/review`).then(setReview).catch(() => setReview(null)); }, [panel, status, version, id]);
 
+  const resumeSkills = useMemo(() => extractResumeDocSkills(doc), [doc]);
+  const [applyingSkills, setApplyingSkills] = useState(false);
+  const applyResumeSkills = async () => {
+    if (applyingSkills || resumeSkills.length === 0) return;
+    setApplyingSkills(true);
+    try {
+      const r = await api<{ added: string[] }>('POST', `/api/resume-docs/${id}/apply-skills`, { skills: resumeSkills });
+      toast(r.added.length ? t('app:cv.added', { n: r.added.length }) : t('app:cv.nothingToAdd'));
+    } catch (er) {
+      toast(apiErrText(t, er), 'error');
+    } finally {
+      setApplyingSkills(false);
+    }
+  };
+
   const dateInput = (label: string, value: string, set: (v: string) => void, err?: string, allowPresent = false) => (
     <F label={label} err={err}>{(a) => (
       <div className="flex items-center gap-2">
@@ -281,6 +296,26 @@ export function ResumeEditor() {
                 </div>
               </Row>
             ))}
+
+            <div className="mt-4 border-t border-line pt-3">
+              <h3 className="mb-1.5 text-[13px] font-extrabold text-navy">{t('app:builder.skillsFound')}</h3>
+              {resumeSkills.length > 0 ? (
+                <>
+                  <SkillChips neutral={resumeSkills} />
+                  <button
+                    type="button"
+                    disabled={applyingSkills}
+                    onClick={() => void applyResumeSkills()}
+                    className={`${btnPrimary} mt-3`}
+                  >
+                    {applyingSkills ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Wand2 size={16} aria-hidden />}
+                    {t('app:cv.applySkills')}
+                  </button>
+                </>
+              ) : (
+                <p className="text-[13px] text-muted">{t('app:builder.noSkillsFound')}</p>
+              )}
+            </div>
           </Section>
 
           <Section title={t('app:builder.sections.languages')} action={doc.languages.length < 8 ? <AddBtn label={t('app:builder.add.language')} onClick={() => edit((d) => { d.languages.push({ name: '', level: '' }); })} /> : undefined}>

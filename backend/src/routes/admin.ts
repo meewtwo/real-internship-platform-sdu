@@ -1,9 +1,10 @@
+import { CITY_KEYS, INDUSTRY_KEYS, VACANCY_KINDS, WORK_FORMATS } from '@sdu/shared';
 import { Hono } from 'hono';
 import { apiError, UUID_RE, type AppEnv, type Ctx } from '../lib/http';
 import { loadAuth } from '../services/sessions';
 import { audit, auditIf } from '../services/audit';
 import { iso, TODAY, uniqueStamp } from '../lib/sql';
-import { toVacancyDto, VACANCY_SELECT, type VacancyRow } from '../services/matching';
+import { almatyToday, toVacancyDto, VACANCY_SELECT, type VacancyRow } from '../services/matching';
 import { appBase } from '../services/emailLinks';
 import { flushInstantEmails } from '../services/emailQueue';
 import { runDigest } from '../services/digest';
@@ -63,7 +64,145 @@ admin.get('/employers', async (c) => {
 admin.get('/employers/counts', async (c) => c.json({ counts: await reviewCounts(c) }));
 
 export const ADMIN_VACANCY_STATUSES = ['draft', 'published', 'closed', 'expired'] as const;
+export const ADMIN_VACANCY_SORTS = ['newest', 'oldest', 'deadline', 'applicants', 'company'] as const;
 const VACANCY_PAGE = 20;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const normSearch = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Platform-wide vacancies across ALL companies and ALL statuses (draft, published, closed, expired).
+ * Admin-only (enforced by router middleware). Supports search, structured filters, per-status counts (after search & filters),
+ * sorting, and pagination.
+ */
+admin.get('/vacancies', async (c) => {
+  const status = c.req.query('status') ?? '';
+  const q = (c.req.query('q') ?? '').trim().slice(0, 120);
+  const company = c.req.query('company') ?? '';
+  const companyStatus = c.req.query('companyStatus') ?? '';
+  const industry = c.req.query('industry') ?? '';
+  const kind = c.req.query('kind') ?? '';
+  const format = c.req.query('format') ?? '';
+  const city = c.req.query('city') ?? '';
+  const salaryFromRaw = c.req.query('salaryFrom') ?? '';
+  const salaryToRaw = c.req.query('salaryTo') ?? '';
+  const createdFrom = c.req.query('createdFrom') ?? '';
+  const createdTo = c.req.query('createdTo') ?? '';
+  const deadlineFrom = c.req.query('deadlineFrom') ?? '';
+  const deadlineTo = c.req.query('deadlineTo') ?? '';
+  const applicantsFilter = c.req.query('applicants') ?? '';
+  const sort = c.req.query('sort') ?? 'newest';
+  const pageRaw = c.req.query('page') ?? '1';
+
+  const fields: Record<string, string> = {};
+  if (status && !(ADMIN_VACANCY_STATUSES as readonly string[]).includes(status)) fields.status = 'VALIDATION_FAILED';
+  if (company && !UUID_RE.test(company)) fields.company = 'VALIDATION_FAILED';
+  if (companyStatus && !(REVIEW_STATUSES as readonly string[]).includes(companyStatus)) fields.companyStatus = 'VALIDATION_FAILED';
+  if (industry && !(INDUSTRY_KEYS as readonly string[]).includes(industry)) fields.industry = 'VALIDATION_FAILED';
+  if (kind && !(VACANCY_KINDS as readonly string[]).includes(kind)) fields.kind = 'VALIDATION_FAILED';
+  if (format && !(WORK_FORMATS as readonly string[]).includes(format)) fields.format = 'VALIDATION_FAILED';
+  if (city && !(CITY_KEYS as readonly string[]).includes(city)) fields.city = 'VALIDATION_FAILED';
+  if (salaryFromRaw && !/^[0-9]{1,9}$/.test(salaryFromRaw)) fields.salaryFrom = 'VALIDATION_FAILED';
+  if (salaryToRaw && !/^[0-9]{1,9}$/.test(salaryToRaw)) fields.salaryTo = 'VALIDATION_FAILED';
+  if (createdFrom && !ISO_DATE_RE.test(createdFrom)) fields.createdFrom = 'VALIDATION_FAILED';
+  if (createdTo && !ISO_DATE_RE.test(createdTo)) fields.createdTo = 'VALIDATION_FAILED';
+  if (deadlineFrom && !ISO_DATE_RE.test(deadlineFrom)) fields.deadlineFrom = 'VALIDATION_FAILED';
+  if (deadlineTo && !ISO_DATE_RE.test(deadlineTo)) fields.deadlineTo = 'VALIDATION_FAILED';
+  if (applicantsFilter && applicantsFilter !== 'with' && applicantsFilter !== 'without') fields.applicants = 'VALIDATION_FAILED';
+  if (!(ADMIN_VACANCY_SORTS as readonly string[]).includes(sort)) fields.sort = 'VALIDATION_FAILED';
+  if (!/^[0-9]{1,4}$/.test(pageRaw) || Number(pageRaw) < 1) fields.page = 'VALIDATION_FAILED';
+  if (Object.keys(fields).length > 0) return apiError(c, 400, 'VALIDATION_FAILED', { fields: fields as never });
+
+  const page = Number(pageRaw);
+  const salaryFrom = salaryFromRaw ? Number(salaryFromRaw) : null;
+  const salaryTo = salaryToRaw ? Number(salaryToRaw) : null;
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const push = (val: unknown) => { params.push(val); return `$${params.length}`; };
+
+  if (company) where.push(`v.employer_id = ${push(company)}`);
+  if (companyStatus) where.push(`ep.review_status = ${push(companyStatus)}`);
+  if (industry) where.push(`v.industry_key = ${push(industry)}`);
+  if (kind) where.push(`v.kind = ${push(kind)}`);
+  if (format) where.push(`v.work_format = ${push(format)}`);
+  if (city) where.push(`v.city_key = ${push(city)}`);
+  if (salaryFrom !== null) where.push(`COALESCE(v.salary_max, v.salary_min) >= ${push(salaryFrom)}`);
+  if (salaryTo !== null) where.push(`COALESCE(v.salary_min, v.salary_max) <= ${push(salaryTo)}`);
+  if (createdFrom) where.push(`substr(v.created_at, 1, 10) >= ${push(createdFrom)}`);
+  if (createdTo) where.push(`substr(v.created_at, 1, 10) <= ${push(createdTo)}`);
+  if (deadlineFrom) where.push(`(v.deadline IS NOT NULL AND v.deadline >= ${push(deadlineFrom)})`);
+  if (deadlineTo) where.push(`(v.deadline IS NOT NULL AND v.deadline <= ${push(deadlineTo)})`);
+
+  const appCountExpr = `(SELECT count(*) FROM applications a WHERE a.vacancy_id = v.id AND a.status <> 'withdrawn')`;
+  if (applicantsFilter === 'with') where.push(`${appCountExpr} > 0`);
+  else if (applicantsFilter === 'without') where.push(`${appCountExpr} = 0`);
+
+  const { rows } = await c.var.db.query<VacancyRow>(
+    `${VACANCY_SELECT.replace('FROM vacancies v', `, ${appCountExpr} AS applicants FROM vacancies v`)}
+     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+     ORDER BY v.created_at DESC, v.id DESC LIMIT 2000`,
+    params,
+  );
+
+  // Client-parity search (case-insensitive, partial, Cyrillic-safe) across title, company, industry, city, and skills
+  const words = normSearch(q).split(' ').filter(Boolean);
+  const matched = words.length === 0 ? rows : rows.filter((v) => {
+    const hay = normSearch([
+      v.title,
+      v.company_name,
+      v.industry_key.replace(/_/g, ' '),
+      v.industry_other ?? '',
+      v.city_key.replace(/_/g, ' '),
+      v.city_other ?? '',
+      ...v.skills,
+    ].join(' '));
+    return words.every((w) => hay.includes(w));
+  });
+
+  const today = almatyToday();
+  const effectiveStatus = (v: VacancyRow): (typeof ADMIN_VACANCY_STATUSES)[number] => (
+    v.status === 'published' && v.deadline !== null && v.deadline < today ? 'expired' : (v.status as (typeof ADMIN_VACANCY_STATUSES)[number])
+  );
+
+  const counts = { all: matched.length, published: 0, draft: 0, closed: 0, expired: 0 };
+  for (const v of matched) counts[effectiveStatus(v)] += 1;
+
+  const byTab = status ? matched.filter((v) => effectiveStatus(v) === status) : matched;
+
+  byTab.sort((a, b) => {
+    if (sort === 'oldest') return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+    if (sort === 'deadline') {
+      if (!a.deadline && !b.deadline) return b.created_at.localeCompare(a.created_at);
+      if (!a.deadline) return 1;
+      if (!b.deadline) return -1;
+      return a.deadline.localeCompare(b.deadline) || b.created_at.localeCompare(a.created_at);
+    }
+    if (sort === 'applicants') return Number(b.applicants ?? 0) - Number(a.applicants ?? 0) || b.created_at.localeCompare(a.created_at);
+    if (sort === 'company') return a.company_name.localeCompare(b.company_name) || b.created_at.localeCompare(a.created_at);
+    return b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
+  });
+
+  const total = byTab.length;
+  const start = (page - 1) * VACANCY_PAGE;
+  const items = byTab.slice(start, start + VACANCY_PAGE).map((v) => ({
+    ...toVacancyDto(v),
+    company: {
+      id: v.employer_id,
+      name: v.company_name,
+      website: v.company_website,
+      logoUpdatedAt: v.company_logo_updated_at,
+      reviewStatus: v.company_review as ReviewStatus,
+    },
+  }));
+
+  const companies = (await c.var.db.query<{ id: string; name: string; reviewStatus: ReviewStatus }>(
+    `SELECT u.id, ep.company_name AS name, ep.review_status AS "reviewStatus"
+     FROM users u JOIN employer_profiles ep ON ep.user_id = u.id
+     WHERE ${VERIFIED} ORDER BY ep.company_name ASC LIMIT 500`,
+  )).rows;
+
+  return c.json({ vacancies: items, counts, total, page, pageSize: VACANCY_PAGE, companies });
+});
 /**
  * One company with ALL its vacancies, drafts included (admins only — this router checks the role on every request; students keep seeing only
  * STUDENT_VISIBLE vacancies and employers only their own). ?status=draft|published|closed|expired (expired = published, deadline passed),

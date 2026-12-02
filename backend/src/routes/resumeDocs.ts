@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import {
-  MAX_RESUME_DOCS, MAX_RESUME_VERSIONS, emptyResumeDoc, resumeKeywordGap, reviewResume, validateResumeDoc, validateResumeMeta,
+  MAX_RESUME_DOCS, MAX_RESUME_VERSIONS, emptyResumeDoc, extractResumeDocSkills, resumeKeywordGap, reviewResume, skillKey, validateResumeDoc, validateResumeMeta,
   type ResumeDoc, type ResumeLang,
 } from '@sdu/shared';
 import { buildDocx } from '../lib/docx';
@@ -9,6 +9,8 @@ import { randomToken } from '../lib/crypto';
 import { requireAuth } from '../lib/guard';
 import { apiError, readJson, UUID_RE, type AppEnv, type Ctx } from '../lib/http';
 import { fence, redactPii, SYSTEM_RULES, cleanText, type Lang } from '../services/ai';
+import { afterResponse, embedStudent } from '../services/embeddings';
+import { addStudentSkills } from '../services/skills';
 import { langOf, needConsent, publishedVacancy, tryAi, vacancyFacts } from './ai';
 
 export const resumeDocs = new Hono<AppEnv>();
@@ -179,6 +181,39 @@ resumeDocs.post('/:id/share', async (c) => {
   const r = (await c.var.db.query<Row>(
     `UPDATE resume_docs SET public_slug = $2, public_contact = $3 WHERE id = $1 RETURNING ${COLS}`, [cur.id, slug, enabled ? (showContact ?? cur.public_contact) : false])).rows[0];
   return c.json({ doc: full(r) });
+});
+
+// ───────────────────────── apply skills to profile ─────────────────────────
+/** Merges the open Builder résumé's skills into the student's profile (existing first, deduped, max 30, without modifying the résumé). */
+resumeDocs.post('/:id/apply-skills', async (c) => {
+  const cur = await owned(c, c.req.param('id'));
+  if (!cur) return apiError(c, 404, 'RESUME_DOC_NOT_FOUND');
+  let candidateSkills = extractResumeDocSkills(cur.data);
+  const rawText = (await c.req.text()).trim();
+  if (rawText) {
+    if (!/^application\/json\b/i.test(c.req.header('content-type') ?? '')) return apiError(c, 415, 'UNSUPPORTED_MEDIA_TYPE');
+    let body: unknown;
+    try { body = JSON.parse(rawText); } catch { return apiError(c, 400, 'INVALID_JSON'); }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return apiError(c, 400, 'VALIDATION_FAILED');
+    const obj = body as Record<string, unknown>;
+    if (Object.keys(obj).some((k) => k !== 'skills')) return apiError(c, 400, 'UNKNOWN_FIELDS');
+    if (obj.skills !== undefined) {
+      if (!Array.isArray(obj.skills) || obj.skills.length > 200 || obj.skills.some((x) => typeof x !== 'string')) {
+        return apiError(c, 400, 'VALIDATION_FAILED', { fields: { skills: 'VALIDATION_FAILED' } });
+      }
+      candidateSkills = extractResumeDocSkills({ skills: [{ group: '', items: obj.skills as string[] }] });
+    }
+  }
+  const uid = c.var.auth!.user.id;
+  const existing = (await c.var.db.query<{ name: string }>(
+    'SELECT s.name FROM student_skills ss JOIN skills s ON s.id = ss.skill_id WHERE ss.user_id = $1 ORDER BY s.name',
+    [uid],
+  )).rows.map((r) => r.name);
+  const have = new Set(existing.map(skillKey));
+  const added = candidateSkills.filter((s) => !have.has(skillKey(s))).slice(0, Math.max(0, 30 - existing.length));
+  await addStudentSkills(c.var.db, uid, added);
+  await afterResponse(c, async (db) => { await embedStudent(db, c.env, uid); });
+  return c.json({ ok: true, added });
 });
 
 // ───────────────────────── export ─────────────────────────

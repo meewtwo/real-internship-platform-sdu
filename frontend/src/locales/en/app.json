@@ -224,7 +224,9 @@
       "unrequestBody": "This vacancy will remain a private draft until you request or publish it again.",
       "closeTitle": "Close vacancy?",
       "deleteTitle": "Delete vacancy?"
-    }
+    },
+    "applicantsSearchPh": "Search students by name…",
+    "applicantsSearchEmpty": "No students found for “{{q}}”"
   },
   "form": {
     "titleNew": "New vacancy",
@@ -285,7 +287,10 @@
     "boardScrollHint": "{{n}} hiring stages — scroll horizontally or drag cards between columns",
     "scrollLeft": "Scroll stages left",
     "scrollRight": "Scroll stages right",
-    "missingCount": "−{{n}} missing"
+    "missingCount": "−{{n}} missing",
+    "boardHint": "Drag cards between columns or use the ⋯ menu to move candidates. Click a card for full details.",
+    "cardActions": "Actions for {{name}}",
+    "viewDetails": "View details"
   },
   "cand": {
     "title": "All candidates",
@@ -824,7 +829,9 @@
     "saveInvalid": "Not saved: fix the highlighted fields first.",
     "saveFailed": "Résumé not saved: {{reason}}",
     "leaveInvalid": "Some fields are invalid, so the latest changes are not saved. Leave anyway?",
-    "leave": "Leave without saving"
+    "leave": "Leave without saving",
+    "skillsFound": "Skills found in your résumé",
+    "noSkillsFound": "Add skill groups above to save them to your profile."
   },
   "account": {
     "emailTitle": "E-mail notifications",
@@ -937,5 +944,44 @@
     "vacEmpty": "No vacancies found",
     "tryOther": "Try another word or clear the search.",
     "emptyHint": "Try another keyword or clear the search filter."
+  },
+  "adminVacancies": {
+    "title": "Vacancies",
+    "subtitle": "All vacancies from all companies across the platform.",
+    "tabsLabel": "Filter vacancies by status",
+    "searchPh": "Search by vacancy title, company, industry, city or skill…",
+    "filterCompany": "Company",
+    "companySearchPh": "Search companies…",
+    "companyNoMatch": "No matching companies",
+    "filterCompanyStatus": "Company status",
+    "companyStatusShort": "Company",
+    "filterSalary": "Salary",
+    "filterCreated": "Created date",
+    "filterDeadline": "Application deadline",
+    "filterApplicants": "Applicants",
+    "withApplicants": "With applicants",
+    "withoutApplicants": "Without applicants",
+    "from": "From",
+    "to": "To",
+    "view": "View",
+    "viewCompany": "View company",
+    "applicantsCount": "{{n}} applicants",
+    "noSkills": "No required skills listed",
+    "emptyFilteredTitle": "No vacancies match your filters",
+    "clearFilters": "Clear filters",
+    "sort": {
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "deadline": "Deadline",
+      "applicants": "Most applicants",
+      "company": "Company name"
+    },
+    "empty": {
+      "all": "No vacancies yet",
+      "published": "No published vacancies",
+      "draft": "No draft vacancies",
+      "closed": "No closed vacancies",
+      "expired": "No expired vacancies"
+    }
   }
 }

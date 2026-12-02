@@ -1,13 +1,17 @@
-import { Calendar, ChevronLeft, ChevronRight, Columns3, Download, GripVertical, List, Mail, MessageSquare, Phone, SearchX } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Calendar, ChevronLeft, ChevronRight, Columns3, Download, Eye, Info, Lightbulb, List, Mail, MessageSquare, MoreHorizontal, Phone, SearchX, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { ExplainPanel } from '../../components/ExplainPanel';
 import { ListSearch, useListSearch } from '../../components/ListSearch';
+import { Modal } from '../../components/Modal';
 import {
   ActionSelect, Card, EmptyState, LoadState, MatchBadge, PageHeader, SkillChips, StatusBadge,
   btnGhost, btnGhostSm, btnPrimarySm,
 } from '../../components/ui';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { apiErrText } from '../../lib/errors';
@@ -32,6 +36,39 @@ const STAGE_DOT: Record<string, string> = {
   accepted: 'bg-ok',
   rejected: 'bg-danger',
 };
+
+const MAJOR_SHORT: Record<string, string> = {
+  computer_science: 'CS',
+  information_systems: 'IS',
+  software_engineering: 'SE',
+  cybersecurity: 'Sec',
+  data_science_ai: 'DS/AI',
+  mathematics: 'Math',
+  physics: 'Phys',
+  economics: 'Econ',
+  finance: 'Fin',
+  management: 'Mgmt',
+  marketing: 'Mkt',
+  tourism: 'Tour',
+  international_relations: 'IR',
+  law: 'Law',
+  philology: 'Phil',
+  translation_studies: 'Trans',
+  pedagogy: 'Ped',
+  journalism: 'Journ',
+  engineering: 'Eng',
+};
+
+const YEAR_SHORT: Record<string, string> = {
+  '1': 'Y1',
+  '2': 'Y2',
+  '3': 'Y3',
+  '4': 'Y4',
+  m1: 'M1',
+  m2: 'M2',
+};
+
+const BOARD_HINT_KEY = 'sdu.boardHintDismissed';
 
 export function ApplicantList({ items, showVacancy, onStatusChange }: {
   items: Applicant[]; showVacancy?: boolean; onStatusChange: (id: string, status: string) => void;
@@ -110,9 +147,94 @@ export function ApplicantList({ items, showVacancy, onStatusChange }: {
   );
 }
 
-/** Structured table-style kanban board: equal-width columns, sticky headers, visible horizontal scroll controls, drag-and-drop + menu. */
-function ApplicantBoard({ items, showVacancy, onStatusChange }: {
-  items: Applicant[]; showVacancy?: boolean; onStatusChange: (id: string, status: string) => void;
+/** Candidate details modal opened when clicking a compact card on the Candidates Board. */
+function CandidateDetailModal({ applicant, showVacancy, onClose, onStatusChange }: {
+  applicant: Applicant | null; showVacancy?: boolean; onClose: () => void; onStatusChange: (id: string, status: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Modal
+      open={!!applicant}
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      title={applicant ? `${applicant.student.name} ${applicant.student.surname}` : ''}
+      subtitle={applicant && showVacancy ? `${t('app:appl.forVacancy')}: ${applicant.vacancyTitle}` : undefined}
+      size="lg"
+      footer={
+        applicant && (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <ActionSelect
+                label={t('app:appl.moveTo')}
+                options={EMPLOYER_SET_STATUSES.filter((s) => s !== applicant.status).map((s) => ({ value: s, label: t(`options:appStatuses.${s}`) }))}
+                onSelect={(s) => onStatusChange(applicant.id, s)}
+              />
+              <Link className={btnGhostSm} to={`/messages/${applicant.id}`}>
+                <MessageSquare size={14} aria-hidden />{t('app:chat.open')}
+              </Link>
+              {applicant.student.hasCv && (
+                <a className={btnGhostSm} href={`/api/applications/${applicant.id}/cv`} download>
+                  <Download size={14} aria-hidden />{t('app:appl.cv')}
+                </a>
+              )}
+              <ExplainPanel url={`/api/ai/candidate-explain/${applicant.id}`} label={`${applicant.student.name} ${applicant.student.surname} · ${applicant.vacancyTitle}`} />
+            </div>
+            <button type="button" onClick={onClose} className={btnGhost}>{t('close')}</button>
+          </div>
+        )
+      }
+    >
+      {applicant && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-start gap-3.5 rounded-xl bg-slate-50 p-3.5">
+            <MatchBadge percent={applicant.matchPercent} size={52} />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={applicant.status} label={t(`options:appStatuses.${applicant.status}`)} />
+                <span className="inline-flex items-center gap-1 text-[12.5px] text-muted">
+                  <Calendar size={12} aria-hidden />{fmtDate(applicant.appliedAt)}
+                </span>
+              </div>
+              <p className="text-[13px] text-ink">
+                {t(`options:majors.${applicant.student.major}`)} · {t(`options:years.${applicant.student.year}`)} · {t('app:appl.gpa', { gpa: applicant.student.gpa })} · {cityLabel(t, applicant.student.city, applicant.student.cityOther)} · {t('app:appl.exp', { n: applicant.student.experienceYears })}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+                <a className="inline-flex items-center gap-1 font-semibold text-brand hover:underline" href={`mailto:${applicant.student.email}`}><Mail size={13} aria-hidden />{applicant.student.email}</a>
+                <a className="inline-flex items-center gap-1 font-semibold text-brand hover:underline" href={`tel:${applicant.student.phone}`}><Phone size={13} aria-hidden />{applicant.student.phone}</a>
+                {showVacancy && (
+                  <Link className="font-semibold text-brand hover:underline" to={`/vacancies/${applicant.vacancyId}/applicants`}>
+                    {applicant.vacancyTitle}
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="mb-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ok-text">{t('app:appl.has')}</p>
+              <SkillChips matched={applicant.matchedSkills} emptyText={t('app:appl.noMatchedSkills')} />
+            </div>
+            <div>
+              <p className="mb-1.5 text-[11.5px] font-bold uppercase tracking-wide text-slate-600">{t('app:appl.lacks')}</p>
+              <SkillChips missing={applicant.missingSkills} emptyText={t('app:appl.noMissingSkills')} />
+            </div>
+          </div>
+
+          {applicant.coverNote && (
+            <blockquote className="whitespace-pre-wrap break-words rounded-xl bg-slate-50 px-3.5 py-2.5 text-[13.5px] leading-6 text-ink">
+              <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-muted">{t('app:appl.cover')} · {fmtDate(applicant.appliedAt)}</span>
+              {applicant.coverNote}
+            </blockquote>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Compact, scan-friendly 6-stage kanban board: fits desktop widths without horizontal scrolling, snaps on tablet, tabs on mobile. */
+function ApplicantBoard({ items, allItems, searchActive, showVacancy, onStatusChange }: {
+  items: Applicant[]; allItems: Applicant[]; searchActive: boolean; showVacancy?: boolean; onStatusChange: (id: string, status: string) => void;
 }) {
   const { t } = useTranslation();
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -120,6 +242,23 @@ function ApplicantBoard({ items, showVacancy, onStatusChange }: {
   const [canRight, setCanRight] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropCol, setDropCol] = useState<string | null>(null);
+  const [mobileCol, setMobileCol] = useState<(typeof COLUMNS)[number]>('applied');
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [explainTarget, setExplainTarget] = useState<Applicant | null>(null);
+  const [hintDismissed, setHintDismissed] = useState(() => {
+    try { return localStorage.getItem(BOARD_HINT_KEY) === '1'; } catch { return false; }
+  });
+
+  const dismissHint = () => {
+    setHintDismissed(true);
+    try { localStorage.setItem(BOARD_HINT_KEY, '1'); } catch { /* ignore */ }
+  };
+
+  // Hide vacancy title when all candidates share the same vacancy to reduce visual noise
+  const multipleVacancies = useMemo(
+    () => !!showVacancy && new Set(allItems.map((x) => x.vacancyId)).size > 1,
+    [showVacancy, allItems],
+  );
 
   const syncScroll = useCallback(() => {
     const el = scrollerRef.current;
@@ -148,17 +287,218 @@ function ApplicantBoard({ items, showVacancy, onStatusChange }: {
     onStatusChange(id, col);
   };
 
+  const activeDetail = useMemo(() => (detailId ? allItems.find((x) => x.id === detailId) ?? null : null), [detailId, allItems]);
+
+  const renderCard = (a: Applicant) => {
+    const fullMajor = t(`options:majors.${a.student.major}`);
+    const fullYear = t(`options:years.${a.student.year}`);
+    const shortMajor = MAJOR_SHORT[a.student.major] ?? fullMajor.slice(0, 6);
+    const shortYear = YEAR_SHORT[a.student.year] ?? a.student.year;
+    const detailsTooltip = `${fullMajor} · ${fullYear}${a.student.gpa ? ` · ${t('app:appl.gpa', { gpa: a.student.gpa })}` : ''}`;
+
+    return (
+      <li
+        key={a.id}
+        draggable
+        onDragStart={() => setDragId(a.id)}
+        onDragEnd={() => { setDragId(null); setDropCol(null); }}
+        onClick={() => setDetailId(a.id)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailId(a.id); } }}
+        tabIndex={0}
+        role="button"
+        aria-label={`${a.student.name} ${a.student.surname}, ${a.matchPercent}%`}
+        className={`group cursor-pointer rounded-xl border border-line bg-white p-2.5 shadow-xs transition hover:border-brand/35 hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${dragId === a.id ? 'opacity-50' : ''}`}
+      >
+        {/* Row 1: Match score + Candidate name (strongest element) + "⋯" menu */}
+        <div className="flex items-center gap-2">
+          <MatchBadge percent={a.matchPercent} size={32} />
+          <h4 className="min-w-0 flex-1 truncate text-[13px] font-extrabold leading-tight text-navy" title={`${a.student.name} ${a.student.surname}`}>
+            {a.student.name} {a.student.surname}
+          </h4>
+          <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('app:appl.cardActions', { name: `${a.student.name} ${a.student.surname}` })}
+                  title={t('app:appl.cardActions', { name: `${a.student.name} ${a.student.surname}` })}
+                  className="grid size-6 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-slate-100 hover:text-navy"
+                >
+                  <MoreHorizontal size={15} aria-hidden />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuItem onSelect={() => setDetailId(a.id)}>
+                  <Eye aria-hidden />{t('app:appl.viewDetails')}
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to={`/messages/${a.id}`}>
+                    <MessageSquare aria-hidden />{t('app:chat.open')}
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setExplainTarget(a)}>
+                  <Lightbulb aria-hidden />{t('app:ai.explain.button')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <p className="px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-muted">{t('app:appl.moveTo')}</p>
+                {EMPLOYER_SET_STATUSES.filter((s) => s !== a.status).map((s) => (
+                  <DropdownMenuItem key={s} onSelect={() => onStatusChange(a.id, s)}>
+                    <span className={`size-2 shrink-0 rounded-full ${STAGE_DOT[s] ?? 'bg-slate-400'}`} aria-hidden />
+                    <span>{t(`options:appStatuses.${s}`)}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {/* Row 2: Major · Year · GPA (compact so GPA is always visible) + optional muted vacancy title */}
+        <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium leading-4 text-muted" title={detailsTooltip}>
+          <span className="shrink-0">{shortMajor}</span>
+          <span aria-hidden>·</span>
+          <span className="shrink-0">{shortYear}</span>
+          {a.student.gpa && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="shrink-0 tabular-nums text-ink/80">{t('app:appl.gpa', { gpa: a.student.gpa })}</span>
+            </>
+          )}
+        </p>
+        {multipleVacancies && (
+          <p className="mt-0.5 truncate text-[11px] text-muted" title={a.vacancyTitle}>{a.vacancyTitle}</p>
+        )}
+
+        {/* Row 3: Up to 3 skills + "+N" overflow + "−N missing" + muted date */}
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {a.matchedSkills.slice(0, 3).map((s) => (
+            <span key={s} title={s} className="max-w-[78px] truncate rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-navy">
+              {s}
+            </span>
+          ))}
+          {a.matchedSkills.length > 3 && (
+            <span className="text-[10px] font-semibold text-muted" title={a.matchedSkills.slice(3).join(', ')}>
+              +{a.matchedSkills.length - 3}
+            </span>
+          )}
+          {a.missingSkills.length > 0 && (
+            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-200/80" title={a.missingSkills.join(', ')}>
+              {t('app:appl.missingCount', { n: a.missingSkills.length })}
+            </span>
+          )}
+          <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted" title={fmtDate(a.appliedAt)}>
+            {fmtDate(a.appliedAt)}
+          </span>
+        </div>
+      </li>
+    );
+  };
+
+  const renderColumn = (col: (typeof COLUMNS)[number], extraClass = '') => {
+    const list = items.filter((a) => a.status === col);
+    const totalInCol = allItems.filter((a) => a.status === col).length;
+    const canDropHere = col !== 'applied';
+    const isOver = dropCol === col && canDropHere;
+    const countLabel = searchActive && list.length !== totalInCol ? `${list.length}/${totalInCol}` : String(list.length);
+
+    return (
+      <section
+        key={col}
+        onDragOver={(e) => {
+          if (!canDropHere) return;
+          e.preventDefault();
+          if (dropCol !== col) setDropCol(col);
+        }}
+        onDragLeave={() => { if (dropCol === col) setDropCol(null); }}
+        onDrop={(e) => {
+          e.preventDefault();
+          handleDrop(col);
+        }}
+        className={`flex min-w-0 flex-col transition-colors ${isOver ? 'bg-brand-50/70 ring-2 ring-inset ring-brand/40' : 'bg-white'} ${extraClass}`}
+      >
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-1 border-b border-line bg-slate-50/95 px-2.5 py-2 backdrop-blur">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className={`size-2 shrink-0 rounded-full ${STAGE_DOT[col] ?? 'bg-slate-400'}`} aria-hidden />
+            <h3 className="truncate text-[12px] font-extrabold text-navy" title={t(`options:appStatuses.${col}`)}>
+              {t(`options:appStatuses.${col}`)}
+            </h3>
+          </div>
+          <span
+            title={searchActive ? t('app:listSearch.count', { n: list.length, total: totalInCol }) : undefined}
+            className="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-[10.5px] font-extrabold tabular-nums text-navy ring-1 ring-line"
+          >
+            {countLabel}
+          </span>
+        </header>
+
+        <ul className={`max-h-[calc(100vh-270px)] min-h-[84px] space-y-2 overflow-y-auto p-2`}>
+          {list.length === 0 ? (
+            <li className={`flex min-h-[60px] items-center justify-center rounded-lg border border-dashed px-2 py-2 text-center text-[11px] text-muted transition ${isOver ? 'border-brand/50 bg-brand-50/50 text-brand-dark' : 'border-line/80'}`}>
+              {t('app:appl.emptyColumn')}
+            </li>
+          ) : (
+            list.map(renderCard)
+          )}
+        </ul>
+      </section>
+    );
+  };
+
   return (
-    <div className="relative rounded-[20px] border border-line bg-white shadow-soft">
-      {/* Horizontal scroll indicator bar when columns overflow */}
-      {(canLeft || canRight) && (
-        <div className="flex items-center justify-between gap-2 border-b border-line bg-slate-50/80 px-4 py-2 text-[12px] font-semibold text-muted">
-          <span>{t('app:appl.boardScrollHint', { n: COLUMNS.length })}</span>
-          <div className="flex items-center gap-1">
+    <div className="space-y-2.5">
+      {/* Small dismissible hint instead of a permanent full-width helper bar */}
+      {!hintDismissed && (
+        <div role="note" className="flex items-center justify-between gap-2 rounded-xl border border-line bg-slate-50/80 px-3 py-1.5 text-[12px] text-muted">
+          <span className="flex items-center gap-1.5">
+            <Info size={13} className="shrink-0 text-brand" aria-hidden />
+            <span>{t('app:appl.boardHint')}</span>
+          </span>
+          <button
+            type="button"
+            onClick={dismissHint}
+            aria-label={t('close')}
+            title={t('close')}
+            className="grid size-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-white hover:text-navy"
+          >
+            <X size={13} aria-hidden />
+          </button>
+        </div>
+      )}
+
+      {/* Mobile (< sm): single-stage selector + active column */}
+      <div className="sm:hidden">
+        <div role="tablist" aria-label={t('app:appl.board')} className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
+          {COLUMNS.map((col) => {
+            const count = items.filter((a) => a.status === col).length;
+            const active = mobileCol === col;
+            return (
+              <button
+                key={col}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMobileCol(col)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-bold transition ${active ? 'border-navy bg-navy text-white' : 'border-line bg-white text-navy'}`}
+              >
+                <span className={`size-2 rounded-full ${STAGE_DOT[col] ?? 'bg-slate-400'}`} aria-hidden />
+                <span>{t(`options:appStatuses.${col}`)}</span>
+                <span className={`rounded-full px-1.5 text-[10.5px] tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-muted'}`}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="overflow-hidden rounded-[20px] border border-line bg-white shadow-soft">
+          {renderColumn(mobileCol)}
+        </div>
+      </div>
+
+      {/* Tablet (sm..lg: 3 columns with horizontal scroll + snap) & Desktop (lg+: all 6 equal columns fit with no scroll) */}
+      <div className="relative hidden overflow-hidden rounded-[20px] border border-line bg-white shadow-soft sm:block">
+        {(canLeft || canRight) && (
+          <div className="flex items-center justify-end gap-1 border-b border-line bg-slate-50/80 px-3 py-1.5 lg:hidden">
             <button
               type="button"
               disabled={!canLeft}
-              onClick={() => scrollBy(-300)}
+              onClick={() => scrollBy(-260)}
               aria-label={t('app:appl.scrollLeft')}
               className="grid size-7 place-items-center rounded-lg border border-line bg-white text-navy transition hover:bg-brand-50 hover:text-brand disabled:opacity-35"
             >
@@ -167,140 +507,50 @@ function ApplicantBoard({ items, showVacancy, onStatusChange }: {
             <button
               type="button"
               disabled={!canRight}
-              onClick={() => scrollBy(300)}
+              onClick={() => scrollBy(260)}
               aria-label={t('app:appl.scrollRight')}
               className="grid size-7 place-items-center rounded-lg border border-line bg-white text-navy transition hover:bg-brand-50 hover:text-brand disabled:opacity-35"
             >
               <ChevronRight size={15} aria-hidden />
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Subtle edge scroll shadows */}
-      {canLeft && <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 top-10 z-20 w-6 bg-gradient-to-r from-navy/10 to-transparent" />}
-      {canRight && <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 top-10 z-20 w-6 bg-gradient-to-l from-navy/10 to-transparent" />}
+        {canLeft && <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 top-10 z-20 w-5 bg-gradient-to-r from-navy/10 to-transparent lg:hidden" />}
+        {canRight && <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 top-10 z-20 w-5 bg-gradient-to-l from-navy/10 to-transparent lg:hidden" />}
 
-      <div
-        ref={scrollerRef}
-        onScroll={syncScroll}
-        role="region"
-        aria-label={t('app:appl.board')}
-        className="overflow-x-auto"
-      >
-        <div className="grid min-w-[1440px] grid-cols-6 divide-x divide-line">
-          {COLUMNS.map((col) => {
-            const list = items.filter((a) => a.status === col);
-            const canDropHere = col !== 'applied';
-            const isOver = dropCol === col && canDropHere;
-
-            return (
-              <section
-                key={col}
-                onDragOver={(e) => {
-                  if (!canDropHere) return;
-                  e.preventDefault();
-                  if (dropCol !== col) setDropCol(col);
-                }}
-                onDragLeave={() => { if (dropCol === col) setDropCol(null); }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  handleDrop(col);
-                }}
-                className={`flex min-w-[240px] flex-col transition-colors ${isOver ? 'bg-brand-50/60' : 'bg-white'}`}
-              >
-                <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-slate-50/95 px-3.5 py-2.5 backdrop-blur">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className={`size-2 shrink-0 rounded-full ${STAGE_DOT[col] ?? 'bg-slate-400'}`} aria-hidden />
-                    <h3 className="truncate text-[13px] font-extrabold text-navy">{t(`options:appStatuses.${col}`)}</h3>
-                  </div>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-navy ring-1 ring-line">
-                    {list.length}
-                  </span>
-                </header>
-
-                <ul className={`max-h-[calc(100vh-300px)] space-y-2.5 overflow-y-auto p-2.5 ${list.length === 0 ? 'py-4' : 'min-h-[120px]'}`}>
-                  {list.length === 0 ? (
-                    <li className="rounded-xl border border-dashed border-line/90 px-2 py-3 text-center text-[12px] text-muted">
-                      {t('app:appl.emptyColumn')}
-                    </li>
-                  ) : (
-                    list.map((a) => (
-                      <li
-                        key={a.id}
-                        draggable
-                        onDragStart={() => setDragId(a.id)}
-                        onDragEnd={() => { setDragId(null); setDropCol(null); }}
-                        className={`rounded-xl border border-line bg-white p-3 shadow-xs transition hover:border-brand/30 hover:shadow-sm ${dragId === a.id ? 'opacity-50' : ''}`}
-                      >
-                        {/* Row 1: Match score + Name + Drag grip */}
-                        <div className="flex items-start gap-2.5">
-                          <MatchBadge percent={a.matchPercent} size={40} />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-1">
-                              <h4 className="truncate text-[13.5px] font-extrabold leading-snug text-navy">{a.student.name} {a.student.surname}</h4>
-                              <GripVertical size={14} className="mt-0.5 shrink-0 cursor-grab text-slate-300" aria-hidden />
-                            </div>
-                            {showVacancy && (
-                              <p className="truncate text-[12px] font-semibold text-brand-dark">{a.vacancyTitle}</p>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Row 2: Major, Year, GPA */}
-                        <p className="mt-2 truncate text-[11.5px] text-muted">
-                          {t(`options:majors.${a.student.major}`)} · {t(`options:years.${a.student.year}`)} · {t('app:appl.gpa', { gpa: a.student.gpa })}
-                        </p>
-
-                        {/* Row 3: Top skills + missing hint */}
-                        <div className="mt-2 flex flex-wrap items-center gap-1">
-                          {a.matchedSkills.slice(0, 3).map((s) => (
-                            <span key={s} className="rounded bg-ok/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-ok-text">{s}</span>
-                          ))}
-                          {a.matchedSkills.length > 3 && (
-                            <span className="text-[10.5px] font-semibold text-muted">+{a.matchedSkills.length - 3}</span>
-                          )}
-                          {a.missingSkills.length > 0 && (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600" title={a.missingSkills.join(', ')}>
-                              {t('app:appl.missingCount', { n: a.missingSkills.length })}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Row 4: Application date */}
-                        <p className="mt-2 flex items-center gap-1 text-[11px] text-muted">
-                          <Calendar size={11} aria-hidden />
-                          <span>{fmtDate(a.appliedAt)}</span>
-                        </p>
-
-                        {/* Row 5: Compact consistent actions */}
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
-                          <ActionSelect
-                            size="sm"
-                            label={t('app:appl.moveTo')}
-                            options={EMPLOYER_SET_STATUSES.filter((s) => s !== a.status).map((s) => ({ value: s, label: t(`options:appStatuses.${s}`) }))}
-                            onSelect={(s) => onStatusChange(a.id, s)}
-                            className="flex-1"
-                          />
-                          <Link
-                            to={`/messages/${a.id}`}
-                            aria-label={t('app:chat.open')}
-                            title={t('app:chat.open')}
-                            className="grid size-8 shrink-0 place-items-center rounded-xl border border-line bg-white text-brand transition hover:border-brand/30 hover:bg-brand-50"
-                          >
-                            <MessageSquare size={14} aria-hidden />
-                          </Link>
-                          <ExplainPanel compact url={`/api/ai/candidate-explain/${a.id}`} label={`${a.student.name} ${a.student.surname} · ${a.vacancyTitle}`} />
-                        </div>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </section>
-            );
-          })}
+        <div
+          ref={scrollerRef}
+          onScroll={syncScroll}
+          role="region"
+          aria-label={t('app:appl.board')}
+          className="snap-x snap-mandatory overflow-x-auto lg:overflow-x-visible"
+        >
+          <div className="grid grid-flow-col auto-cols-[minmax(220px,33.333%)] divide-x divide-line lg:grid-flow-row lg:auto-cols-auto lg:grid-cols-6">
+            {COLUMNS.map((col) => renderColumn(col, 'snap-start'))}
+          </div>
         </div>
       </div>
+
+      {/* Candidate details popup (shared Modal style) */}
+      <CandidateDetailModal
+        applicant={activeDetail}
+        showVacancy={showVacancy}
+        onClose={() => setDetailId(null)}
+        onStatusChange={onStatusChange}
+      />
+
+      {/* Explain this match popup triggered directly from the card "⋯" menu */}
+      {explainTarget && (
+        <ExplainPanel
+          key={explainTarget.id}
+          url={`/api/ai/candidate-explain/${explainTarget.id}`}
+          label={`${explainTarget.student.name} ${explainTarget.student.surname} · ${explainTarget.vacancyTitle}`}
+          open={!!explainTarget}
+          onOpenChange={(open) => { if (!open) setExplainTarget(null); }}
+          hideTrigger
+        />
+      )}
     </div>
   );
 }
@@ -394,7 +644,7 @@ function ApplicantsSection({ title, subtitle, items, loading, error, showVacancy
             </p>
           )}
           {view === 'board'
-            ? <ApplicantBoard items={search.results} showVacancy={showVacancy} onStatusChange={(id, s) => void handleStatusChange(id, s)} />
+            ? <ApplicantBoard items={search.results} allItems={syncedItems} searchActive={search.active} showVacancy={showVacancy} onStatusChange={(id, s) => void handleStatusChange(id, s)} />
             : <ApplicantList items={search.results} showVacancy={showVacancy} onStatusChange={(id, s) => void handleStatusChange(id, s)} />}
         </>
       )}

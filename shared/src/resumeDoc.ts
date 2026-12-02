@@ -260,6 +260,29 @@ export function resumeKeywordGap(doc: ResumeDoc, requiredSkills: string[]): { pr
   return { present, missing };
 }
 
+/**
+ * Extracts unique skills from a Builder résumé's skill groups (both group names and listed items),
+ * trimmed and deduplicated case-insensitively with `skillKey` while preserving first-seen casing.
+ */
+export function extractResumeDocSkills(doc: Pick<ResumeDoc, 'skills'>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (raw: unknown) => {
+    if (typeof raw !== 'string') return;
+    const s = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+    if (!s || cp(s) > 40) return;
+    const k = skillKey(s);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push(s);
+  };
+  for (const g of doc.skills ?? []) {
+    push(g.group);
+    for (const item of g.items ?? []) push(item);
+  }
+  return out;
+}
+
 /** Section headings printed on the résumé itself — they follow the DOCUMENT's language, not the UI language. */
 export const RESUME_LABELS: Record<ResumeLang, Record<'summary' | 'experience' | 'education' | 'projects' | 'skills' | 'languages' | 'certificates' | 'present' | 'contact', string>> = {
   en: { summary: 'Summary', experience: 'Experience', education: 'Education', projects: 'Projects', skills: 'Skills', languages: 'Languages', certificates: 'Certificates', present: 'Present', contact: 'Contact' },

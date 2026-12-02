@@ -34,6 +34,15 @@ type VacancyModalState =
 function VacancyApplicantsModalBody({ vacancy }: { vacancy: VacancyDto }) {
   const { t } = useTranslation();
   const { data, error, loading } = useApi<{ vacancy: { title: string; status: string }; applicants: Applicant[] }>(`/api/vacancies/${vacancy.id}/applicants`);
+  const applicants = data?.applicants ?? [];
+  const search = useListSearch(
+    applicants,
+    (a) => [a.student.name, a.student.surname, `${a.student.name} ${a.student.surname}`, `${a.student.surname} ${a.student.name}`],
+    150,
+  );
+  const { setQuery } = search;
+  useEffect(() => { setQuery(''); }, [vacancy.id, setQuery]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-2.5 text-[13px] text-muted">
@@ -59,11 +68,35 @@ function VacancyApplicantsModalBody({ vacancy }: { vacancy: VacancyDto }) {
         )}
       </Accordion>
 
-      <LoadState loading={loading && !data} error={error} empty={!!data && data.applicants.length === 0} emptyText={t('app:appl.none')} />
+      <LoadState loading={loading && !data} error={error} empty={!!data && applicants.length === 0} emptyText={t('app:appl.none')} />
 
-      {data && data.applicants.length > 0 && (
-        <ul className="space-y-2.5">
-          {data.applicants.map((a) => (
+      {data && applicants.length > 0 && (
+        <>
+          <div className="sticky -top-4 z-10 -mx-5 border-b border-line/70 bg-white/95 px-5 py-2.5 backdrop-blur-sm sm:-top-5 sm:-mx-6 sm:px-6">
+            <ListSearch
+              inline
+              value={search.query}
+              onChange={search.setQuery}
+              placeholder={t('app:mine.applicantsSearchPh')}
+              className="!w-full sm:!w-full md:!w-full"
+            />
+            {search.active && search.results.length > 0 && (
+              <p aria-live="polite" className="mt-1.5 text-[12px] font-semibold text-muted">
+                {t('app:listSearch.count', { n: search.results.length, total: applicants.length })}
+              </p>
+            )}
+          </div>
+
+          {search.active && search.results.length === 0 ? (
+            <EmptyState
+              icon={SearchX}
+              title={t('app:mine.applicantsSearchEmpty', { q: search.debounced })}
+              text={t('app:listSearch.emptyHint')}
+              action={<button type="button" onClick={() => search.setQuery('')} className={btnGhost}>{t('app:listSearch.clear')}</button>}
+            />
+          ) : (
+            <ul className="space-y-2.5">
+              {search.results.map((a) => (
             <li key={a.id} className="rounded-xl border border-line bg-white p-3.5">
               <div className="flex flex-wrap items-start gap-3">
                 <MatchBadge percent={a.matchPercent} size={44} />
@@ -115,8 +148,10 @@ function VacancyApplicantsModalBody({ vacancy }: { vacancy: VacancyDto }) {
                 </div>
               )}
             </li>
-          ))}
-        </ul>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );
@@ -402,7 +437,7 @@ export function MyVacancies() {
           <button type="button" onClick={() => setModal(null)} className={btnGhost}>{t('close')}</button>
         }
       >
-        {modal?.kind === 'applicants' && <VacancyApplicantsModalBody vacancy={modal.vacancy} />}
+        {modal?.kind === 'applicants' && <VacancyApplicantsModalBody key={modal.vacancy.id} vacancy={modal.vacancy} />}
       </Modal>
 
       {/* Same-page Publish / Request / Unrequest / Close / Delete Confirmation Modal */}

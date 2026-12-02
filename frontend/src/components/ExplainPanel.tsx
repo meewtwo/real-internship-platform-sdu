@@ -1,5 +1,5 @@
 import { AlertCircle, BookOpen, CheckCircle2, Lightbulb, Loader2, RefreshCw, Sparkles, TrendingUp } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../lib/api';
 import { apiErrText } from '../lib/errors';
@@ -131,9 +131,16 @@ const BAR_COLOR: Record<CriterionBreakdown['status'], string> = {
   neutral: 'bg-slate-400',
 };
 
-function Panel({ url, label, compact = false }: { url: string; label?: string; compact?: boolean }) {
+function Panel({ url, label, compact = false, open: controlledOpen, onOpenChange, hideTrigger = false }: {
+  url: string; label?: string; compact?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; hideTrigger?: boolean;
+}) {
   const { t, i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [data, setData] = useState<Explain | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -150,6 +157,11 @@ function Panel({ url, label, compact = false }: { url: string; label?: string; c
     }
   };
 
+  useEffect(() => {
+    if (open && !data && !busy) void fetchExplain();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, url]);
+
   const handleOpen = () => {
     setOpen(true);
     if (!data && !busy) void fetchExplain();
@@ -160,14 +172,16 @@ function Panel({ url, label, compact = false }: { url: string; label?: string; c
 
   return (
     <>
-      <button
-        type="button"
-        onClick={handleOpen}
-        className={compact ? `${btnGhostSm} !h-8 !px-2.5 !text-[12px]` : btnGhostSm}
-      >
-        <Lightbulb size={compact ? 13 : 14} aria-hidden />
-        <span>{t('app:ai.explain.button')}</span>
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={handleOpen}
+          className={compact ? `${btnGhostSm} !h-8 !px-2.5 !text-[12px]` : btnGhostSm}
+        >
+          <Lightbulb size={compact ? 13 : 14} aria-hidden />
+          <span>{t('app:ai.explain.button')}</span>
+        </button>
+      )}
 
       <Modal
         open={open}
@@ -380,6 +394,8 @@ function Panel({ url, label, compact = false }: { url: string; label?: string; c
 }
 
 /** "Why this match?" in plain language + charts + learning plan (student: /match-explain/:vacancyId, employer: /candidate-explain/:applicationId). */
-export const ExplainPanel = ({ url, collapsible = false, label, compact = false }: { url: string; collapsible?: boolean; label?: string; compact?: boolean }) => (
-  <AiGate compact collapsible={collapsible}><Panel url={url} label={label} compact={compact} /></AiGate>
+export const ExplainPanel = ({ url, collapsible = false, label, compact = false, open, onOpenChange, hideTrigger = false }: {
+  url: string; collapsible?: boolean; label?: string; compact?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; hideTrigger?: boolean;
+}) => (
+  <AiGate compact collapsible={collapsible}><Panel url={url} label={label} compact={compact} open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger} /></AiGate>
 );

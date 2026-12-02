@@ -360,7 +360,7 @@ function CompanyCard({ c, onDone, detail = false, fromTab, showStatus = false, a
         {row(<Mail size={14} />, <a href={`mailto:${c.email}`} className="text-brand hover:underline">{c.email}</a>)}
         {c.phone && row(<Phone size={14} />, c.phone)}
         {c.website && row(<Globe size={14} />, <a href={c.website} target="_blank" rel="noopener noreferrer nofollow" className="text-brand hover:underline">{c.website}</a>)}
-        {row(<Briefcase size={14} />, t('app:company.vacancyCount', { count: c.vacancyCount, published: c.publishedCount }))}
+        {row(<Briefcase size={14} />, <Link to={`/admin/vacancies?company=${c.id}`} className="font-semibold text-brand hover:underline">{t('app:company.vacancyCount', { count: c.vacancyCount, published: c.publishedCount })}</Link>)}
       </ul>
       {c.description && <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-page px-3 py-2 text-[13.5px] text-ink">{c.description}</p>}
       {c.reviewStatus !== 'pending' && (

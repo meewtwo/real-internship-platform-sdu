@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyResumeDoc, httpsUrl, resumeKeywordGap, reviewResume, validateResumeDoc, validateResumeMeta, type ResumeDoc } from '../src';
+import { emptyResumeDoc, extractResumeDocSkills, httpsUrl, resumeKeywordGap, reviewResume, validateResumeDoc, validateResumeMeta, type ResumeDoc } from '../src';
 
 const GOOD: ResumeDoc = {
   personal: { fullName: 'Aigerim Nurlanova', headline: 'Data analyst', email: 'aigerim@example.com', phone: '+7 701 123 45 67', city: 'Almaty', links: [{ label: 'GitHub', url: 'https://github.com/aigerim' }] },
@@ -142,5 +142,21 @@ describe('resumeKeywordGap', () => {
     const doc: ResumeDoc = { ...GOOD, skills: [{ group: '', items: ['JavaScript'] }], experience: [], projects: [], summary: '', personal: { ...GOOD.personal, headline: '' } };
     expect(resumeKeywordGap(doc, ['Java'])).toEqual({ present: [], missing: ['Java'] });
     expect(resumeKeywordGap(doc, [])).toEqual({ present: [], missing: [] });
+  });
+});
+
+describe('extractResumeDocSkills', () => {
+  it('extracts group names and listed items, trims, and deduplicates case-insensitively', () => {
+    expect(extractResumeDocSkills({
+      skills: [
+        { group: 'Backend', items: ['Python', 'SQL', 'python '] },
+        { group: ' backend ', items: ['Docker', '  ', 'SQL'] },
+        { group: '', items: ['React'] },
+      ],
+    })).toEqual(['Backend', 'Python', 'SQL', 'Docker', 'React']);
+  });
+  it('returns empty array when no skills exist', () => {
+    expect(extractResumeDocSkills({ skills: [] })).toEqual([]);
+    expect(extractResumeDocSkills({ skills: [{ group: '  ', items: ['', '   '] }] })).toEqual([]);
   });
 });
