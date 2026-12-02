@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setAiProvider, redactPii, fence, type AiRequest } from '../src/services/ai';
-import { heuristicVacancy, sanitizeVacancyDraft, validateCvAnalysis, validateLetter, validateQuestions } from '../src/services/aiLogic';
+import { buildMatchDetails, heuristicVacancy, sanitizeVacancyDraft, templateExplanation, validateCvAnalysis, validateLetter, validateQuestions } from '../src/services/aiLogic';
+import { matchScore, type StudentSignal, type VacancySignal } from '@sdu/shared';
 import { Client, makeEmployer, makePdf, makeStudent, resetDb, setProfile, sql, testEnv, vacancyPayload, seedSkills } from './helpers';
 
 const calls: AiRequest[] = [];
@@ -441,5 +442,69 @@ describe('provider wiring', () => {
         expect(JSON.stringify(r.body)).not.toContain('sk-secret-xyz');
       }
     } finally { globalThis.fetch = real; }
+  });
+});
+
+describe('match explanation details & learning plan', () => {
+  const baseVacancy: VacancySignal = {
+    title: 'Data Analyst Intern',
+    description: 'Analyze SQL datasets with Python and Docker.',
+    requiredSkills: ['Python', 'SQL', 'Docker'],
+    industry: 'it_software',
+    city: 'almaty',
+    cityOther: null,
+    workFormat: 'hybrid',
+    minGpa: 3.0,
+  };
+
+  it('builds structured criteria, zero missing skills, and strengths for a strong match', () => {
+    const s: StudentSignal = {
+      skills: ['Python', 'SQL', 'Docker'], cvSkills: [], interests: ['Data'], cvText: 'Experienced in Python, SQL analytics and Docker pipelines.',
+      majorKey: 'computer_science', interestArea: 'data_ai', city: 'almaty', cityOther: null, relocation: 'yes', gpa: 3.7, experienceYears: 1,
+    };
+    const m = matchScore(s, baseVacancy);
+    const d = buildMatchDetails(s, baseVacancy, m);
+    expect(d.criteria.map((c) => c.key)).toEqual(['skills', 'text', 'fit', 'location', 'gpa']);
+    expect(d.skills.matched).toEqual(['Python', 'SQL', 'Docker']);
+    expect(d.skills.missing).toEqual([]);
+    expect(d.learningPlan).toEqual([]);
+    expect(d.gpaPenaltyApplied).toBe(false);
+    expect(d.notes.strengths.some((n) => n.key === 'allSkillsMatched')).toBe(true);
+    expect(d.notes.strengths.some((n) => n.key === 'gpaAboveMin')).toBe(true);
+  });
+
+  it('builds prioritized learning plan and risk notes for a weak match with incomplete profile & low GPA', () => {
+    const s: StudentSignal = {
+      skills: ['Java'], cvSkills: [], interests: [], cvText: '',
+      majorKey: 'economics', interestArea: 'law', city: 'astana', cityOther: null, relocation: 'no', gpa: 2.5, experienceYears: 0,
+    };
+    const m = matchScore(s, baseVacancy);
+    const d = buildMatchDetails(s, baseVacancy, m);
+    expect(d.gpaPenaltyApplied).toBe(true);
+    expect(d.skills.missing.length).toBeGreaterThanOrEqual(2);
+    expect(d.learningPlan.length).toBeGreaterThanOrEqual(2);
+    expect(d.learningPlan[0].priority).toBe('high');
+    expect(d.notes.risks.some((n) => n.key === 'gpaBelowMin')).toBe(true);
+    expect(d.notes.risks.some((n) => n.key === 'incompleteProfile')).toBe(true);
+    expect(d.notes.risks.some((n) => n.key === 'locationMismatch')).toBe(true);
+    for (const lang of ['en', 'ru', 'kk'] as const) {
+      const exp = templateExplanation(lang, m);
+      expect(exp.summary.length).toBeGreaterThan(20);
+      expect(exp.nextSteps.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('returns details on /api/ai/candidate-explain even when AI is unavailable', async () => {
+    const { emp, id } = await published({ requiredSkills: ['Python', 'SQL', 'Docker'] });
+    const s = await studentWithCv(false);
+    const appRes = await s.client.post(`/api/vacancies/${id}/apply`, { coverNote: 'Excited to join!' });
+    expect(appRes.status).toBe(201);
+    await emp.client.put('/api/ai/consent', { accept: true });
+    const r = await emp.client.get(`/api/ai/candidate-explain/${appRes.body.application.id}?language=en`);
+    expect(r.status).toBe(200);
+    expect(r.body.source).toBe('rules');
+    expect(r.body.details).toBeDefined();
+    expect(r.body.details.criteria).toHaveLength(5);
+    expect(Array.isArray(r.body.details.learningPlan)).toBe(true);
   });
 });

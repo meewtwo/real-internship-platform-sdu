@@ -21,6 +21,7 @@ import { profile } from './routes/profile';
 import { applications } from './routes/applications';
 import { cv } from './routes/cv';
 import { avatar, MAX_AVATAR_BYTES } from './routes/avatar';
+import { companyLogo, MAX_LOGO_BYTES } from './routes/companyLogo';
 import { notifications } from './routes/notifications';
 import { recommendations } from './routes/recommendations';
 import { vacancies } from './routes/vacancies';
@@ -69,7 +70,7 @@ export function createApp() {
       await db.close();
     }
   });
-  app.use('/api/*', (c, next) => bodyLimit({ maxSize: c.req.path === '/api/avatar' ? MAX_AVATAR_BYTES + 1024 : (c.req.path === '/api/cv' || c.req.path === '/api/resume/import') ? MAX_UPLOAD_BYTES : MAX_BODY_BYTES, onError: (cc) => apiError(cc as never, 413, 'PAYLOAD_TOO_LARGE') })(c, next));
+  app.use('/api/*', (c, next) => bodyLimit({ maxSize: c.req.path === '/api/avatar' ? MAX_AVATAR_BYTES + 1024 : c.req.path === '/api/company-logo' ? MAX_LOGO_BYTES + 1024 : (c.req.path === '/api/cv' || c.req.path === '/api/resume/import') ? MAX_UPLOAD_BYTES : MAX_BODY_BYTES, onError: (cc) => apiError(cc as never, 413, 'PAYLOAD_TOO_LARGE') })(c, next));
 
   // CSRF: double-submit cookie + Origin check for every state-changing request
   app.use('/api/*', async (c, next) => {
@@ -99,6 +100,7 @@ export function createApp() {
   app.route('/api/admin', admin);
   app.route('/api/cv', cv);
   app.route('/api/avatar', avatar);
+  app.route('/api/company-logo', companyLogo);
   app.route('/api/vacancies', vacancies);
   app.route('/api/applications', applications);
   app.route('/api/recommendations', recommendations);

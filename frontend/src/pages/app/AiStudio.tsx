@@ -1,4 +1,4 @@
-import { Copy, FileText, Loader2, MessagesSquare, ScanSearch, Wand2 } from 'lucide-react';
+import { Copy, FileText, Loader2, MessagesSquare, PenLine, ScanSearch } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -64,7 +64,7 @@ function CvTab() {
           <AiNotice source={res.source} notice={res.notice} />
           {a.headline && <p className="text-[18px] font-extrabold text-navy">{a.headline}</p>}
           {a.summary && <p className="mt-1 text-[14px] text-ink">{a.summary}</p>}
-          {a.skills.length > 0 && <div className="mt-3"><h3 className="mb-1.5 text-[13px] font-extrabold text-navy">{t('app:cv.skills')}</h3><SkillChips neutral={a.skills} /><button type="button" onClick={() => void add()} disabled={busy} className={`${btnGhost} mt-2`}><Wand2 size={15} aria-hidden />{t('app:cv.applySkills')}</button></div>}
+          {a.skills.length > 0 && <div className="mt-3"><h3 className="mb-1.5 text-[13px] font-extrabold text-navy">{t('app:cv.skills')}</h3><SkillChips neutral={a.skills} /><button type="button" onClick={() => void add()} disabled={busy} className={`${btnGhost} mt-2`}><PenLine size={15} aria-hidden />{t('app:cv.applySkills')}</button></div>}
           {a.experience.length > 0 && <div className="mt-3"><h3 className="mb-1 text-[13px] font-extrabold text-navy">{t('app:cv.experience')}</h3><ul className="space-y-1.5">{a.experience.map((e, i) => <li key={i} className="rounded-lg bg-slate-50 px-3 py-2 text-[13px]"><span className="font-bold">{e.role}</span>{e.company && ` · ${e.company}`}{e.period && <span className="text-muted"> · {e.period}</span>}{e.highlights.length > 0 && <ul className="mt-1 list-disc pl-5">{e.highlights.map((h, j) => <li key={j}>{h}</li>)}</ul>}</li>)}</ul></div>}
           {list(t('app:ai.cv.strengths'), a.strengths)}
           {list(t('app:ai.cv.improvements'), a.improvements)}
@@ -165,7 +165,7 @@ export function AiStudio() {
   usePageTitle('nav.ai');
   const [tab, setTab] = useState<'cv' | 'letter' | 'interview'>('cv');
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <PageHeader title={t('app:ai.title')} subtitle={t('app:ai.subtitle')} />
       <AiGate>
         <div role="tablist" aria-label={t('app:ai.title')} className="mb-4 flex gap-1 border-b border-line">

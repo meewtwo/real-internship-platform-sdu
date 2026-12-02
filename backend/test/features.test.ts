@@ -461,3 +461,49 @@ describe('request ids and readiness', () => {
     expect(await r.json()).toEqual({ ok: false, db: 'down' });
   });
 });
+
+describe('public vacancy and company pages', () => {
+  it('lists only published vacancies of approved companies; filters, detail and company page work without an account', async () => {
+    const emp = await makeEmployer();
+    const vid = await publish(emp, { title: 'Public React intern', requiredSkills: ['React'], city: 'almaty' });
+    const draft = await emp.client.post('/api/vacancies', vacancyPayload({ title: 'Draft secret' }));
+    expect(draft.status).toBe(201);
+
+    const anon = new Client();
+    const list = await anon.get('/api/public/vacancies?sort=newest');
+    expect(list.status).toBe(200);
+    const titles = list.body.items.map((i: any) => i.title);
+    expect(titles).toContain('Public React intern');
+    expect(titles).not.toContain('Draft secret');
+    expect(list.body.items.find((i: any) => i.id === vid).match).toBeNull();
+
+    const filtered = await anon.get('/api/public/vacancies?q=React&city=almaty');
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.total).toBe(1);
+
+    const detail = await anon.get(`/api/public/vacancies/${vid}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.vacancy).toMatchObject({ title: 'Public React intern', company: { name: emp.payload.companyName } });
+    expect(Array.isArray(detail.body.similar)).toBe(true);
+    expect((await anon.get(`/api/public/vacancies/${draft.body.vacancy.id}`)).status).toBe(404);
+
+    const co = await anon.get(`/api/public/companies/${emp.id}`);
+    expect(co.status).toBe(200);
+    expect(co.body.company.name).toBe(emp.payload.companyName);
+    expect(co.body.vacancies.map((v: any) => v.id)).toEqual([vid]);
+  });
+
+  it('hides expired vacancies and companies whose approval was withdrawn', async () => {
+    const emp = await makeEmployer();
+    const vid = await publish(emp, { title: 'Soon expired intern' });
+    await sql(`UPDATE vacancies SET deadline = date('now', '-1 day') WHERE id = $1`, [vid]);
+    const anon = new Client();
+    expect((await anon.get(`/api/public/vacancies/${vid}`)).status).toBe(404);
+    expect((await anon.get('/api/public/vacancies?sort=newest')).body.items.map((v: any) => v.id)).not.toContain(vid);
+
+    const vid2 = await publish(emp, { title: 'Hidden company intern' });
+    await sql(`UPDATE employer_profiles SET review_status = 'pending' WHERE user_id = $1`, [emp.id]);
+    expect((await anon.get(`/api/public/vacancies/${vid2}`)).status).toBe(404);
+    expect((await anon.get(`/api/public/companies/${emp.id}`)).status).toBe(404);
+  });
+});

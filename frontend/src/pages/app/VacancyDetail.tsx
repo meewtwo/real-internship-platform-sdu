@@ -1,9 +1,10 @@
-import { ArrowLeft, Building2, Globe, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, Building2, Check, Globe, Loader2, Lock, Send, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import type { MatchResult } from '@sdu/shared';
 import { ExplainPanel } from '../../components/ExplainPanel';
+import { CompanyLogo } from '../../components/CompanyLogo';
 import { Card, LoadState, MatchBadge, SkillChips, StatusBadge, btnPrimary } from '../../components/ui';
 import { useToast } from '../../components/Toast';
 import { TextAreaField } from '../../components/Field';
@@ -72,32 +73,69 @@ export function VacancyDetail() {
   };
   const v = data?.vacancy, m = data?.match;
   const isStudent = user?.role === 'student', isAdmin = user?.role === 'admin';
+  const applied = !!data?.application && data.application.status !== 'withdrawn';
+  const closed = !!v && (v.status !== 'published' || !!v.expired);
+  const tooLong = Array.from(note).length > 1000;
+  const share = async () => {
+    try { await navigator.clipboard.writeText(`${window.location.origin}/jobs/${id}`); toast(t('app:detail.shareCopied')); } catch { /* clipboard unavailable */ }
+  };
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <Link to={isStudent ? '/vacancies' : isAdmin ? (v ? `/admin/companies/${v.company.id}` : '/admin/companies') : '/vacancies/mine'} className="mb-3 inline-flex items-center gap-1 text-[13px] font-bold text-brand hover:underline"><ArrowLeft size={14} aria-hidden />{t('app:back')}</Link>
       <LoadState loading={loading && !data} error={error} />
       {v && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-          <Card>
-            <div className="flex items-start justify-between gap-3"><h1 className="text-[26px] font-extrabold leading-tight text-navy">{v.title}</h1>{isStudent && <FavoriteStar id={v.id} initial={data.favorite} />}</div>
-            {(() => { const sl = salary(v.salaryMin, v.salaryMax); return <p className={`mt-1 ${sl.has ? 'text-[22px] font-extrabold text-navy' : 'text-[14px] text-muted'}`}>{sl.text}{sl.has && <span className="ml-2 text-[13px] font-medium text-muted">{t('app:salary.perMonth')}</span>}</p>; })()}
-            <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-muted">
-              {isAdmin && <StatusBadge status={v.expired && v.status === 'published' ? 'expired' : v.status} label={t(`app:company.vacancyStatus.${v.expired && v.status === 'published' ? 'expired' : v.status}`)} />}
-              <span className="flex items-center gap-1"><Building2 size={14} aria-hidden />{v.company.name}</span>
-              {v.company.website && <a className="flex items-center gap-1 text-brand hover:underline" href={v.company.website} target="_blank" rel="noopener noreferrer nofollow"><Globe size={14} aria-hidden />{v.company.website.replace(/^https?:\/\//, '')}</a>}
-            </p>
-            <p className="mt-2 flex flex-wrap gap-1.5 text-[12px] font-bold">
-              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-brand-dark">{t(`options:kinds.${v.kind}`)}</span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5">{t(`options:formats.${v.workFormat}`)} · {v.workFormat === 'remote' ? t('app:remoteOnly') : cityLabel(t, v.city, v.cityOther)}</span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5">{optionLabel(t, 'industries', v.industry, v.industryOther)}</span>
-              {v.minGpa && <span className="rounded-full bg-slate-100 px-2 py-0.5">{t('app:minGpa', { gpa: v.minGpa })}</span>}
-              <span className="rounded-full bg-slate-100 px-2 py-0.5">{v.deadline ? t('app:deadline', { date: fmtDate(v.deadline) }) : t('app:noDeadline')}</span>
-            </p>
-            <h2 className="mb-1 mt-5 text-[13px] font-extrabold uppercase tracking-wide text-muted">{t('app:detail.description')}</h2>
-            <p className="whitespace-pre-wrap break-words text-[15px] leading-6 text-ink">{v.description}</p>
-            <h2 className="mb-1.5 mt-5 text-[13px] font-extrabold uppercase tracking-wide text-muted">{t('app:detail.required')}</h2>
-            <SkillChips matched={m?.matchedSkills} missing={m?.missingSkills} neutral={m ? [] : v.requiredSkills} />
-          </Card>
+        <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
+          {/* left: vacancy info, then (students) the application block right under the description and skills */}
+          <div className="min-w-0 space-y-4">
+            <Card>
+              <div className="flex items-start gap-3">
+                <CompanyLogo name={v.company.name} size="lg" companyId={v.company.id} logoUpdatedAt={v.company.logoUpdatedAt} />
+                <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+                  <h1 className="text-[26px] font-extrabold leading-tight text-navy">{v.title}</h1>
+                  <div className="flex shrink-0 items-center">
+                    <button type="button" onClick={() => void share()} aria-label={t('app:detail.share')} title={t('app:detail.share')} className="grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-brand-50 hover:text-brand">
+                      <Share2 size={18} aria-hidden />
+                    </button>
+                    {isStudent && <FavoriteStar id={v.id} initial={data.favorite} />}
+                  </div>
+                </div>
+              </div>
+              {(() => { const sl = salary(v.salaryMin, v.salaryMax); return <p className={`mt-1 ${sl.has ? 'text-[22px] font-extrabold text-navy' : 'text-[14px] text-muted'}`}>{sl.text}{sl.has && <span className="ml-2 text-[13px] font-medium text-muted">{t('app:salary.perMonth')}</span>}</p>; })()}
+              <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-muted">
+                {isAdmin && <StatusBadge status={v.expired && v.status === 'published' ? 'expired' : v.status} label={t(`app:company.vacancyStatus.${v.expired && v.status === 'published' ? 'expired' : v.status}`)} />}
+                <span className="flex items-center gap-1"><Building2 size={14} aria-hidden />{v.company.name}</span>
+                {v.company.website && <a className="flex items-center gap-1 text-brand hover:underline" href={v.company.website} target="_blank" rel="noopener noreferrer nofollow"><Globe size={14} aria-hidden />{v.company.website.replace(/^https?:\/\//, '')}</a>}
+              </p>
+              <p className="mt-2 flex flex-wrap gap-1.5 text-[12px] font-bold">
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-brand-dark">{t(`options:kinds.${v.kind}`)}</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5">{t(`options:formats.${v.workFormat}`)} · {v.workFormat === 'remote' ? t('app:remoteOnly') : cityLabel(t, v.city, v.cityOther)}</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5">{optionLabel(t, 'industries', v.industry, v.industryOther)}</span>
+                {v.minGpa && <span className="rounded-full bg-slate-100 px-2 py-0.5">{t('app:minGpa', { gpa: v.minGpa })}</span>}
+                <span className="rounded-full bg-slate-100 px-2 py-0.5">{v.deadline ? t('app:deadline', { date: fmtDate(v.deadline) }) : t('app:noDeadline')}</span>
+              </p>
+              <h2 className="mb-1 mt-5 text-[13px] font-extrabold uppercase tracking-wide text-muted">{t('app:detail.description')}</h2>
+              <p className="whitespace-pre-wrap break-words text-[15px] leading-6 text-ink">{v.description}</p>
+              <h2 className="mb-1.5 mt-5 text-[13px] font-extrabold uppercase tracking-wide text-muted">{t('app:detail.required')}</h2>
+              <SkillChips matched={m?.matchedSkills} missing={m?.missingSkills} neutral={m ? [] : v.requiredSkills} />
+            </Card>
+            {isStudent && (
+              <Card className="fade-up">
+                {applied ? (
+                  <div className="space-y-2" role="status">
+                    <StatusBadge status={data.application!.status} label={t(`options:appStatuses.${data.application!.status}`)} />
+                    <p className="text-[14px] font-semibold text-navy">{t('app:detail.youApplied', { date: fmtDate(data.application!.createdAt) })}</p>
+                    <Link to="/applications" className="text-[13px] font-bold text-brand hover:underline">{t('nav.applications')}</Link>
+                  </div>
+                ) : closed ? <p className="font-semibold text-muted">{t(v.status !== 'published' ? 'app:detail.closed' : 'app:detail.deadlinePassed')}</p> : (
+                  // the submit button lives in the floating apply bar below (form="apply-form"), so it stays reachable on long descriptions
+                  <form id="apply-form" onSubmit={(e) => { e.preventDefault(); if (!busy && !tooLong) void apply(); }} noValidate>
+                    <TextAreaField name="coverNote" label={t('app:detail.cover')} value={note} onChange={setNote} max={1000} rows={4} placeholder={t('app:detail.coverPh')} error={noteErr} />
+                    {err && <p role="alert" className="mb-1 mt-1 rounded-xl bg-danger/10 px-3 py-1.5 text-[12px] font-semibold text-danger-text">{err}</p>}
+                  </form>
+                )}
+              </Card>
+            )}
+          </div>
           <div className="space-y-4">
             {m && (
               <Card>
@@ -111,26 +149,41 @@ export function VacancyDetail() {
             )}
             {isStudent && m && v.status === 'published' && <WhatIfPanel id={v.id} />}
             {isStudent && m && v.status === 'published' && <Card><ExplainPanel url={`/api/ai/match-explain/${v.id}`} /></Card>}
-            {isStudent ? (
-              <Card>
-                {data.application && data.application.status !== 'withdrawn' ? (
-                  <div className="space-y-2" role="status">
-                    <StatusBadge status={data.application.status} label={t(`options:appStatuses.${data.application.status}`)} />
-                    <p className="text-[14px] font-semibold text-navy">{t('app:detail.youApplied', { date: fmtDate(data.application.createdAt) })}</p>
-                    <Link to="/applications" className="text-[13px] font-bold text-brand hover:underline">{t('nav.applications')}</Link>
-                  </div>
-                ) : v.status !== 'published' ? <p className="font-semibold text-muted">{t('app:detail.closed')}</p> : (
-                  <form onSubmit={(e) => { e.preventDefault(); void apply(); }} noValidate>
-                    <TextAreaField name="coverNote" label={t('app:detail.cover')} value={note} onChange={setNote} max={1000} rows={4} placeholder={t('app:detail.coverPh')} error={noteErr} />
-                    {err && <p role="alert" className="mb-2 mt-1 rounded-xl bg-danger/10 px-3 py-1.5 text-[12px] font-semibold text-danger-text">{err}</p>}
-                    <button type="submit" disabled={busy || Array.from(note).length > 1000} className={`${btnPrimary} mt-2 w-full`}>{busy ? <><Loader2 className="animate-spin" size={16} aria-hidden />{t('app:detail.applying')}</> : <><Send size={16} aria-hidden />{t('app:detail.apply')}</>}</button>
-                  </form>
-                )}
-              </Card>
-            ) : <p className="rounded-2xl bg-brand-50 p-3 text-[12px] font-semibold text-navy">{t(isAdmin ? 'app:detail.adminView' : 'app:detail.employerView')}</p>}
+            {!isStudent && <p className="rounded-2xl bg-brand-50 p-3 text-[12px] font-semibold text-navy">{t(isAdmin ? 'app:detail.adminView' : 'app:detail.employerView')}</p>}
           </div>
         </div>
       )}
+      {isStudent && v && <ApplyBar title={v.title} company={v.company.name} state={applied ? 'applied' : v.status !== 'published' ? 'closed' : v.expired ? 'expired' : 'open'} busy={busy} disabled={tooLong} />}
+    </div>
+  );
+}
+
+/**
+ * Floating "Apply with one click" bar: sticks to the bottom of the screen while the student scrolls (mobile and desktop) and
+ * settles into the normal flow at the end of the page, so it never covers the last content. Submits the cover-note form above
+ * (same apply logic, messages and errors) and reflects the application state: applied, closed or deadline passed.
+ */
+function ApplyBar({ title, company, state, busy, disabled }: { title: string; company: string; state: 'open' | 'applied' | 'closed' | 'expired'; busy: boolean; disabled: boolean }) {
+  const { t } = useTranslation();
+  const label = state === 'applied' ? t('app:detail.applied') : state === 'closed' ? t('app:detail.closedShort') : state === 'expired' ? t('app:detail.deadlinePassed') : t('app:detail.apply');
+  const Icon = state === 'applied' ? Check : state === 'open' ? Send : Lock;
+  return (
+    <div data-testid="apply-bar" className="sticky bottom-0 z-30 -mx-4 mt-4 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:mx-0 sm:px-0">
+      <div className="mx-auto flex max-w-[1240px] items-center gap-3 rounded-2xl border border-line bg-white/95 p-2.5 pl-4 shadow-xl ring-1 ring-brand/10 backdrop-blur">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-extrabold leading-5 text-navy">{title}</p>
+          <p className="truncate text-[12px] leading-4 text-muted">{company}</p>
+        </div>
+        {state === 'open' ? (
+          <button type="submit" form="apply-form" disabled={busy || disabled} aria-busy={busy} className={`${btnPrimary} shrink-0 max-[380px]:px-3`}>
+            {busy ? <><Loader2 className="animate-spin" size={16} aria-hidden />{t('app:detail.applying')}</> : <><Icon size={16} aria-hidden />{label}</>}
+          </button>
+        ) : (
+          <button type="button" disabled aria-disabled className={`${btnPrimary} shrink-0 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 disabled:shadow-none max-[380px]:px-3`}>
+            <Icon size={16} aria-hidden />{label}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

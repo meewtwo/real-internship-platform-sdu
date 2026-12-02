@@ -60,7 +60,7 @@ const rows: [string, Row[]][] = [
     ['contactName / contactSurname', 'same rules as student names', 'NAME_INVALID_CHARS', '`ep_contact_name_chk`, `ep_contact_surname_chk`'],
     ['position', '2–80 chars; letters, digits, space, `. , & \' / ( ) -`', 'POSITION_INVALID', '`ep_position_chk`'],
     ['position', 'max 80', 'POSITION_TOO_LONG', '`ep_position_chk`'],
-    ['email (work)', 'free providers rejected (gmail, mail.ru, yandex.*, yahoo.*, outlook, hotmail, icloud, bk/inbox/list.ru …)', 'EMAIL_NOT_CORPORATE', '—'],
+    ['email (work)', 'any provider incl. Gmail/Mail.ru; disposable and @sdu.edu.kz rejected', 'EMAIL_DISPOSABLE', '—'],
     ['email (work)', 'disposable / temp-mail domains rejected', 'EMAIL_DISPOSABLE', '—'],
     ['email (work)', '`sdu.edu.kz` and subdomains rejected (student domain)', 'EMAIL_DOMAIN_NOT_ALLOWED', '—'],
     ['phone', 'same as student', 'PHONE_INVALID', '`users_phone_format_chk`'],

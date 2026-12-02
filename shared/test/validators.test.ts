@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatPhoneMask, passwordChecks, sanitizeGpaInput, validateBin, validateCity, validateCompanyName, validateDescription,
-  validateGpa, validateGraduation, validatePassword, validatePersonName, validatePhone, validateSduEmail, validateStudentId,
+  validateGpa, validateGraduation, validatePassword, validatePersonName, validatePhone, validateSduEmail, validateStudentEmail, validateStudentId,
   validateTag, validateTags, validateWebsite, validateWorkEmail, validateStudentRegistration, validateEmployerRegistration,
   validateConfirmPassword,
 } from '../src';
@@ -57,12 +57,18 @@ describe('SDU email', () => {
   it('normalizes to lowercase', () => expect(validateSduEmail(' Ali.S@SDU.EDU.KZ ')).toEqual({ ok: true, value: 'ali.s@sdu.edu.kz' }));
 });
 
+describe('Student email (any provider)', () => {
+  it.each([
+    ['a@sdu.edu.kz', 'OK'], ['Ali.S@Gmail.com', 'OK'], ['user@mail.ru', 'OK'], ['x+tag@outlook.com', 'OK'], ['name@company.kz', 'OK'],
+    ['', 'REQUIRED'], ['a@@gmail.com', 'EMAIL_INVALID'], ['a b@gmail.com', 'EMAIL_INVALID'], ['a@localhost', 'EMAIL_INVALID'], ['a..b@gmail.com', 'EMAIL_INVALID'],
+  ])('%j → %s', (v, expected) => expect(code(validateStudentEmail(v))).toBe(expected));
+  it('normalizes to lowercase', () => expect(validateStudentEmail(' Ali.S@Gmail.COM ')).toEqual({ ok: true, value: 'ali.s@gmail.com' }));
+});
+
 describe('Work email', () => {
   it.each([
     ['hr@acme-tech.kz', 'OK'], ['HR@Acme.COM', 'OK'], ['first.last@sub.company.co.uk', 'OK'],
-    ['a@gmail.com', 'EMAIL_NOT_CORPORATE'], ['a@mail.ru', 'EMAIL_NOT_CORPORATE'], ['a@yandex.kz', 'EMAIL_NOT_CORPORATE'], ['a@yandex.com', 'EMAIL_NOT_CORPORATE'],
-    ['a@yahoo.co.uk', 'EMAIL_NOT_CORPORATE'], ['a@outlook.com', 'EMAIL_NOT_CORPORATE'], ['a@hotmail.com', 'EMAIL_NOT_CORPORATE'], ['a@icloud.com', 'EMAIL_NOT_CORPORATE'],
-    ['a@bk.ru', 'EMAIL_NOT_CORPORATE'], ['a@inbox.ru', 'EMAIL_NOT_CORPORATE'], ['a@list.ru', 'EMAIL_NOT_CORPORATE'], ['a@sub.gmail.com', 'EMAIL_NOT_CORPORATE'],
+    ['a@gmail.com', 'OK'], ['a@mail.ru', 'OK'], ['a@yandex.kz', 'OK'], ['a@outlook.com', 'OK'], ['a@icloud.com', 'OK'],
     ['a@mailinator.com', 'EMAIL_DISPOSABLE'], ['a@tempmail.io', 'EMAIL_DISPOSABLE'], ['a@10minutemail.com', 'EMAIL_DISPOSABLE'], ['a@my-temp-mail.net', 'EMAIL_DISPOSABLE'],
     ['a@sdu.edu.kz', 'EMAIL_DOMAIN_NOT_ALLOWED'], ['a@mail.sdu.edu.kz', 'EMAIL_DOMAIN_NOT_ALLOWED'],
     ['', 'REQUIRED'], ['a@b', 'EMAIL_INVALID'], ['a@b.c', 'EMAIL_INVALID'], ['a b@acme.kz', 'EMAIL_INVALID'], ['a@@acme.kz', 'EMAIL_INVALID'],
@@ -242,7 +248,7 @@ describe('Registration schemas', () => {
       position: 'CEO', email: 'ceo@acme.kz', phone: '+7 (702) 111-22-33', password: 'Vk8#mQ2!zPw4', confirmPassword: 'Vk8#mQ2!zPw4', acceptTerms: true,
     };
     expect(validateEmployerRegistration(e).ok).toBe(true);
-    expect(validateEmployerRegistration({ ...e, email: 'x@gmail.com' })).toMatchObject({ fields: { email: 'EMAIL_NOT_CORPORATE' } });
+    expect(validateEmployerRegistration({ ...e, email: 'x@gmail.com' }).ok).toBe(true);
     expect(validateEmployerRegistration({ ...e, size: '2' })).toMatchObject({ fields: { size: 'SIZE_INVALID' } });
     expect(validateEmployerRegistration({ ...e, role: 'admin' })).toMatchObject({ formError: 'UNKNOWN_FIELDS' });
   });

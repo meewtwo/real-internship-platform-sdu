@@ -69,6 +69,13 @@ describe('student registration', () => {
     expect(ev.code_hash).toHaveLength(64);
   });
 
+  it('accepts any e-mail provider for students (Gmail, Mail.ru …)', async () => {
+    const r = await new Client().post('/api/auth/register/student', studentPayload({ studentId: '000123457', email: 'Ali.Gmail@Gmail.com' }));
+    expect(r.status).toBe(201);
+    const [u] = await sql('SELECT email FROM users WHERE student_id = $1', ['000123457']);
+    expect(u.email).toBe('ali.gmail@gmail.com');
+  });
+
   const bad: [string, Record<string, unknown>, string, string][] = [
     ['ID with letters', { studentId: '23010701a' }, 'studentId', 'STUDENT_ID_INVALID'],
     ['ID 8 digits', { studentId: '12345678' }, 'studentId', 'STUDENT_ID_INVALID'],
@@ -89,11 +96,7 @@ describe('student registration', () => {
     ['name zero-width', { name: 'Al​i' }, 'name', 'NAME_INVALID_CHARS'],
     ['name RTL', { name: '‮ilа' }, 'name', 'NAME_INVALID_CHARS'],
     ['name lookalike mix', { name: 'Аli' }, 'name', 'NAME_INVALID_CHARS'],
-    ['email gmail', { email: 'a@gmail.com' }, 'email', 'EMAIL_DOMAIN_NOT_SDU'],
-    ['email lookalike', { email: 'a@sdu.edu.kz.evil.com' }, 'email', 'EMAIL_DOMAIN_NOT_SDU'],
-    ['email sdu-edu.kz', { email: 'a@sdu-edu.kz' }, 'email', 'EMAIL_DOMAIN_NOT_SDU'],
-    ['email subdomain', { email: 'a@mail.sdu.edu.kz' }, 'email', 'EMAIL_DOMAIN_NOT_SDU'],
-    ['email xsdu', { email: 'a@xsdu.edu.kz' }, 'email', 'EMAIL_DOMAIN_NOT_SDU'],
+    ['email no domain dot', { email: 'a@localhost' }, 'email', 'EMAIL_INVALID'],
     ['email double @', { email: 'a@@sdu.edu.kz' }, 'email', 'EMAIL_INVALID'],
     ['email space', { email: 'a b@sdu.edu.kz' }, 'email', 'EMAIL_INVALID'],
     ['email trailing dot', { email: 'a@sdu.edu.kz.' }, 'email', 'EMAIL_INVALID'],
@@ -465,9 +468,6 @@ describe('employer flow', () => {
     expect(err(await c.put('/api/profile/student', {})).code).toBe('FORBIDDEN');
   });
   const bad: [string, Record<string, unknown>, string, string][] = [
-    ['gmail', { email: 'boss@gmail.com' }, 'email', 'EMAIL_NOT_CORPORATE'],
-    ['mail.ru', { email: 'boss@mail.ru' }, 'email', 'EMAIL_NOT_CORPORATE'],
-    ['yandex.kz', { email: 'boss@yandex.kz' }, 'email', 'EMAIL_NOT_CORPORATE'],
     ['disposable', { email: 'boss@mailinator.com' }, 'email', 'EMAIL_DISPOSABLE'],
     ['sdu domain', { email: 'boss@sdu.edu.kz' }, 'email', 'EMAIL_DOMAIN_NOT_ALLOWED'],
     ['BIN 11 digits', { bin: '12345678901' }, 'bin', 'BIN_INVALID'],
@@ -531,8 +531,7 @@ describe('database constraints hold even when the API is bypassed', () => {
     sql(`INSERT INTO users (role, student_id, email, phone, password_hash, status) VALUES ($1,$2,$3,$4,'x',$5)`, [role, sid, email, phone, status]);
   it('student id / email / phone / status checks', async () => {
     await expect(insertUser('student', '12345678', 'a@sdu.edu.kz', null)).rejects.toThrow(/users_student_id_format_chk/);
-    await expect(insertUser('student', '123456789', 'a@gmail.com', null)).rejects.toThrow(/users_student_rules_chk/);
-    await expect(insertUser('student', '123456789', 'a@sdu.edu.kz.evil.com', null)).rejects.toThrow(/users_student_rules_chk/);
+    await expect(insertUser('student', '123456789', 'not-an-email', null)).rejects.toThrow(/users_student_rules_chk/);
     await expect(insertUser('student', '123456789', 'A@sdu.edu.kz', null)).rejects.toThrow(/users_email_lower_chk/);
     await expect(insertUser('student', null, 'a@sdu.edu.kz', null)).rejects.toThrow(/users_student_rules_chk/);
     await expect(insertUser('student', '123456789', 'a@sdu.edu.kz', '+7701123')).rejects.toThrow(/users_phone_format_chk/);

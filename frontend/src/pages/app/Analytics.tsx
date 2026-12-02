@@ -66,7 +66,7 @@ export function Analytics() {
   usePageTitle('nav.analytics');
   const { data: a, error, loading } = useApi<A>('/api/admin/analytics');
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader title={t('app:an.title')} />
       <LoadState loading={loading && !a} error={error} />
       {a && (

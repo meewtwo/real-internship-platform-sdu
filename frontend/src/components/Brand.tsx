@@ -13,7 +13,7 @@ export function Logo({ dark = false, compact = false }: { dark?: boolean; compac
       <Emblem className="h-9 w-[2.1rem]" />
       {!compact && (
         <span className="leading-none">
-          <span className="block text-[17px] font-extrabold tracking-tight">SDU <span className="text-orange-dark">Career</span></span>
+          <span className={`block text-[17px] font-extrabold tracking-[-0.02em] ${dark ? 'text-white' : 'text-navy'}`}>SDU <span className={dark ? 'text-[#ffab85]' : 'text-orange-dark'}>Career</span></span>
           <span className={`mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.18em] ${dark ? 'text-white/70' : 'text-muted'}`}>University</span>
         </span>
       )}

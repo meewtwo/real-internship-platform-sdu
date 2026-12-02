@@ -9,7 +9,7 @@ Smart Internship & Career Matching Platform (SDU project #8). Everything is pers
 | 3 | US-6/7 | **Match %** student ↔ vacancy with an explanation (matched / missing skills, 4 sub-scores); keyword search + industry / type / format / city filters, sort, pagination |
 | 4 | US-8/9 | **Recommendations**, skill gaps with learning resources; **one-click apply** and status tracking (applied → viewed → shortlisted → interview → accepted/rejected, withdraw) |
 | 5 | US-10/11 | Employer **candidate ranking by match %** (per vacancy and across all vacancies), CV download for applicants; **notifications** (new application, status change, new match, employer approved) with a bell + unread count |
-| + | extras | **hh-style redesign** on the official SDU palette/assets; public landing page; salary on vacancies (filter + sort); favourites; **"what if I learn X"** simulator; **résumé auto-built from SDU courses** (portal import) with print/PDF; **talent pool + invitations** for employers; animations (respect `prefers-reduced-motion`) |
+| + | extras | **hh-style redesign** on the official SDU palette/assets; public landing page; **public, shareable vacancy + company pages** (`/jobs`, `/companies/:id`) with URL-synced filters; saved-search UI; **company logo upload**; salary on vacancies (filter + sort); favourites; **"what if I learn X"** simulator; **résumé auto-built from SDU courses** (portal import) with print/PDF; **talent pool + invitations** for employers; animations (respect `prefers-reduced-motion`) |
 | 6 | US-12 | Admin **analytics** (users, vacancies, applications, matches, 30-day activity, top skills wanted/held, funnel) and employer **approval UI** |
 
 * Frontend: React 19 + TypeScript + Vite + Tailwind 4, react-i18next (EN / RU / KZ), react-hook-form + zod
@@ -97,6 +97,7 @@ Then add your custom domain in the Cloudflare dashboard (Workers → your worker
 | Endpoint | Who | What |
 |---|---|---|
 | `GET/POST /api/saved-searches`, `DELETE /api/saved-searches/:id` | student | Save up to 10 search filters (`q, industry, kind, format, city, salaryFrom, withSalary`). When an employer **publishes** a vacancy that matches, the student gets one `saved_search` notification (never twice per vacancy, and not on top of a `new_match` for the same vacancy). |
+| `GET /api/public/vacancies`, `/api/public/vacancies/:id`, `/api/public/companies/:id` | anyone | Public, account-free vacancy search, vacancy detail and company page (`/jobs`, `/jobs/:id`, `/companies/:id`). Only published vacancies of approved companies; no personal data, no match scores. |
 | `GET /api/vacancies/:id/insights` | owner employer | Unique viewers (one per student per day) + 30-day trend, applications by status, view→apply conversion, average match, match-pool size, and the requirements applicants lack most often. |
 | `GET /api/vacancies/:id/similar` | student, employer | Top-5 similar published vacancies (skills incl. related skills, text, industry, kind) with similarity % and, for students, their match %. |
 | `GET /api/profile/export` | any signed-in user | Data-portability JSON download (no password hash/tokens; employers get applicant *counts* only). 5/hour. |
@@ -106,7 +107,7 @@ Then add your custom domain in the Cloudflare dashboard (Workers → your worker
 
 **Related-skill matching.** `shared/src/skillGraph.ts` gives partial credit for related skills (Vue.js → React 0.5, PostgreSQL → SQL 0.85, …). Credit is always < 1, so a related skill is still listed as *missing* and in learning recommendations; the response adds `match.partialSkills: [{ skill, via, credit }]` to explain the score.
 
-Run `npm run db:migrate` after pulling: migration `006` adds `saved_searches`, `saved_search_hits`, `vacancy_views`, `audit_log` (immutable except for the "actor erased" `SET NULL`). The UI for these endpoints is not built yet; they are API-only for now.
+Run `npm run db:migrate` after pulling: migration `006` adds `saved_searches`, `saved_search_hits`, `vacancy_views`, `audit_log` (immutable except for the "actor erased" `SET NULL`); `0008` adds `company_logos` (employer-uploaded logo bytes, served publicly at `/api/company-logo/<company-id>`). Saved searches have a UI on the vacancy search page; insights and audit remain API-only for now.
 
 ## AI, résumé builder, notifications and integrations
 
@@ -139,7 +140,8 @@ e2e/         Playwright specs        scripts/   i18n check, VALIDATION.md genera
 
 ## Brand assets and the SDU portal
 
-* Logo/emblem (vector `safari-pinned-tab.svg`), the 30th-anniversary mark and the graduate / campus photos in `frontend/public/brand/` are taken from **sdu.edu.kz** (the university's own site and admission banners). They are SDU's trademarks/photos — fine for this university project; ask SDU's PR office before public use. Photos of staff were deliberately not used.
+* Logo/emblem (vector `safari-pinned-tab.svg`), the 30th-anniversary mark (`anniversary-30.png`, used by the landing QA contract) and the graduate photo (`graduate.jpg`) in `frontend/public/brand/` are taken from **sdu.edu.kz** (the university's own site and admission banners). They are SDU's trademarks/photos — fine for this university project; ask SDU's PR office before public use. Photos of staff were deliberately not used.
+* The redesigned landing uses two optimised stock photographs stored locally (production CSP allows `img-src 'self' data:` only, so nothing is hotlinked): `frontend/public/images/career-team.jpg` (hero / dark CTA band) and `frontend/public/images/mentor.jpg` (features section), originally sourced from Unsplash. Demo company logos (Kaspi, EPAM) are seeded from `backend/src/cli/demo-logos/` and served from the platform itself.
 * **Portal import is not a live connection.** (The student-facing transcript tab was removed — the Résumé section opens the Builder; the `/api/resume` endpoints and the Builder's "SDU portal résumé" source still exist.) SDU has no public portal API/SSO, and we never ask for students' portal passwords. Instead the student pastes the transcript from the portal (or uploads its PDF/TXT) and the résumé is built from the passed courses (`shared/src/portal.ts`: line parser, credit-weighted GPA, course → skill rules). A *demo transcript* (per major) exists for presentations and is labelled "Demo data". If SDU IT gives you an OAuth/API, only `routes/resume.ts → build()` needs a new data source.
 
 ## How matching works (honest description)

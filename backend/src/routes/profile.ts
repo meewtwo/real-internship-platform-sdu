@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { INDUSTRY_KEYS, validateEmployerProfile, validateStudentProfile } from '@sdu/shared';
+import { INDUSTRY_KEYS, INTEREST_KEYS, validateEmployerProfile, validateStudentProfile } from '@sdu/shared';
 import { asDbError, type Queryable } from '../lib/db';
 import { apiError, readJson, type AppEnv } from '../lib/http';
 import { loadAuth } from '../services/sessions';
@@ -53,11 +53,17 @@ async function loadReview(q: Queryable, userId: string) {
   return r ?? null;
 }
 
+/** Read-only logo version, kept out of `profile` because PUT /api/profile/employer rejects unknown fields. */
+async function loadLogoUpdatedAt(q: Queryable, userId: string) {
+  const r = (await q.query<{ updatedAt: string }>('SELECT updated_at AS "updatedAt" FROM company_logos WHERE company_id = $1', [userId])).rows[0];
+  return r?.updatedAt ?? null;
+}
+
 profile.get('/', async (c) => {
   const a = c.var.auth!;
   return c.json({
     user: a.user, profile: await loadProfile(c.var.db, a.user.id, a.user.role),
-    ...(a.user.role === 'employer' ? { review: await loadReview(c.var.db, a.user.id) } : {}),
+    ...(a.user.role === 'employer' ? { review: await loadReview(c.var.db, a.user.id), logoUpdatedAt: await loadLogoUpdatedAt(c.var.db, a.user.id) } : {}),
   });
 });
 
@@ -106,7 +112,7 @@ profile.put('/employer', async (c) => {
     if (pe.code === '23505' && pe.constraint === 'users_phone_uq') return apiError(c, 409, 'VALIDATION_FAILED', { fields: { phone: 'PHONE_TAKEN' } });
     throw e;
   }
-  return c.json({ ok: true, profile: await loadProfile(c.var.db, a.user.id, 'employer') });
+  return c.json({ ok: true, profile: await loadProfile(c.var.db, a.user.id, 'employer'), logoUpdatedAt: await loadLogoUpdatedAt(c.var.db, a.user.id) });
 });
 
 /** Skill autocomplete (prefix matches first). */
@@ -124,10 +130,21 @@ profile.get('/skills', async (c) => {
 });
 
 /**
- * Skills suggested for an industry (vacancy form), from `industry_skills` (same vocabulary as student skills).
- * "Other" and an empty industry get the 'general' set of popular skills.
+ * Clickable skill suggestions, all from the shared `skills` vocabulary so student skills and vacancy requirements are spelled alike:
+ *  - `?industry=<key>` (vacancy form): from `industry_skills`;
+ *  - `?interest=<key>` (student profile, "Internship interest"): from `interest_skills`.
+ * "Other" and an empty value get the 'general' set of popular skills (industry_skills.general) in both cases.
  */
 profile.get('/skills/suggested', async (c) => {
+  const interest = c.req.query('interest');
+  if (interest !== undefined) {
+    if (interest !== '' && !(INTEREST_KEYS as readonly string[]).includes(interest)) return apiError(c, 400, 'VALIDATION_FAILED', { fields: { interest: 'VALIDATION_FAILED' } });
+    const key = interest === '' || interest === 'other' ? 'general' : interest;
+    const { rows } = key === 'general'
+      ? await c.var.db.query<{ name: string }>("SELECT s.name FROM industry_skills i JOIN skills s ON s.id = i.skill_id WHERE i.industry_key = 'general' ORDER BY i.sort_order, s.name LIMIT 30", [])
+      : await c.var.db.query<{ name: string }>('SELECT s.name FROM interest_skills i JOIN skills s ON s.id = i.skill_id WHERE i.interest_key = $1 ORDER BY i.sort_order, s.name LIMIT 30', [key]);
+    return c.json({ interest: key, skills: rows.map((r) => r.name) });
+  }
   const raw = c.req.query('industry') ?? '';
   if (raw !== '' && !(INDUSTRY_KEYS as readonly string[]).includes(raw)) return apiError(c, 400, 'VALIDATION_FAILED', { fields: { industry: 'VALIDATION_FAILED' } });
   const industry = raw === '' || raw === 'other' ? 'general' : raw;

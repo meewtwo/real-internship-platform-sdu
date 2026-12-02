@@ -55,7 +55,7 @@ export function RegisterLayout({ stepKey, steps, cells, form, desktopFooter, wiz
 
   const submitBtn = (
     <button type="submit" disabled={submitDisabled} aria-disabled={submitDisabled}
-      className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-navy hover:bg-navy-deep btn-press px-3 text-[14px] font-extrabold text-white  transition  disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
+      className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press px-3 text-[14px] font-extrabold text-white  transition  disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
       {submitting ? <><Loader2 size={16} className="animate-spin" aria-hidden />{submittingLabel}</> : submitLabel}
     </button>
   );

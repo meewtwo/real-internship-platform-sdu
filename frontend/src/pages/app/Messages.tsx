@@ -4,12 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { INTERVIEW_FORMATS } from '@sdu/shared';
 import { Card, LoadState, PageHeader, btnDanger, btnGhost, btnPrimary } from '../../components/ui';
+import { useConfirm } from '../../components/Confirm';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { apiErrText } from '../../lib/errors';
 import { usePageTitle } from '../../lib/usePageTitle';
 import { useApi } from '../../lib/useApi';
+import { useRealtime } from '../../lib/realtime';
 
 const ALMATY = 'Asia/Almaty';
 const LOCALES: Record<string, string> = { en: 'en-GB', ru: 'ru-RU', kk: 'kk-KZ' };
@@ -30,11 +32,12 @@ export function MessagesList() {
   usePageTitle('nav.messages');
   const fmt = useFmt();
   const { data, error, loading, reload } = useApi<{ threads: Thread[] }>('/api/messages/threads');
-  useEffect(() => { const h = setInterval(() => void reload(), 20_000); return () => clearInterval(h); }, [reload]);
+  useRealtime(() => void reload(), 20_000);
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader title={t('app:chat.title')} subtitle={t('app:chat.subtitle')} />
-      <LoadState loading={loading && !data} error={error} empty={!!data && data.threads.length === 0} emptyText={t('app:chat.empty')} />
+      <LoadState loading={loading && !data} error={error} empty={!!data && data.threads.length === 0} emptyText={t('app:chat.empty')}
+        emptyAction={<Link to="/vacancies" className={btnGhost}>{t('app:search.title')}</Link>} />
       <ul className="space-y-2">
         {data?.threads.map((th) => (
           <li key={th.applicationId}>
@@ -80,7 +83,8 @@ export function MessageThread() {
       setErr('');
     } catch (e) { if (initial) setErr(apiErrText(t, e)); }
   }, [applicationId, t]);
-  useEffect(() => { last.current = null; setMsgs([]); setMeta(null); void load(true); const h = setInterval(() => { if (!document.hidden) void load(false); }, 8000); return () => clearInterval(h); }, [load]);
+  useRealtime(() => void load(false), 7_000);
+  useEffect(() => { last.current = null; setMsgs([]); setMeta(null); void load(true); }, [load]);
   useEffect(() => { if (stick.current) box.current?.scrollTo({ top: box.current.scrollHeight }); }, [msgs]);
 
   const send = async () => {
@@ -96,7 +100,7 @@ export function MessageThread() {
   if (!meta) return <LoadState loading error={null} />;
   let prevDay = '';
   return (
-    <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-[1fr_340px]">
+    <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
       <div>
         <Link to="/messages" className="mb-2 inline-block text-[13px] font-bold text-brand hover:underline">{t('app:chat.back')}</Link>
         <Card className="!p-0">
@@ -136,6 +140,7 @@ function InterviewPanel({ applicationId, role, status }: { applicationId: string
   const { t } = useTranslation();
   const fmt = useFmt();
   const toast = useToast();
+  const confirm = useConfirm();
   const { user } = useAuth();
   const { data, reload } = useApi<{ interviews: Interview[] }>('/api/interviews');
   const mine = (data?.interviews ?? []).filter((i) => i.applicationId === applicationId);
@@ -169,7 +174,9 @@ function InterviewPanel({ applicationId, role, status }: { applicationId: string
             <div className="flex flex-wrap gap-2 pt-1">
               {role === 'student' && live.status === 'proposed' && <><button type="button" className={btnPrimary} onClick={() => void act(`/api/interviews/${live.id}/respond`, { accept: true }, t('app:interviews.accepted'))}>{t('app:interviews.accept')}</button>
                 <button type="button" className={btnGhost} onClick={() => void act(`/api/interviews/${live.id}/respond`, { accept: false })}>{t('app:interviews.decline')}</button></>}
-              {(role === 'employer' || live.status === 'accepted') && <button type="button" className={btnDanger} onClick={() => window.confirm(t('app:confirm')) && void act(`/api/interviews/${live.id}/cancel`, undefined, t('app:interviews.cancelled'))}><X size={14} aria-hidden />{t('app:interviews.cancel')}</button>}
+              {(role === 'employer' || live.status === 'accepted') && <button type="button" className={btnDanger} onClick={() => void (async () => {
+                if (await confirm({ message: t('app:interviews.confirmCancel'), confirmLabel: t('app:interviews.cancel'), danger: true })) await act(`/api/interviews/${live.id}/cancel`, undefined, t('app:interviews.cancelled'));
+              })()}><X size={14} aria-hidden />{t('app:interviews.cancel')}</button>}
               <a className={btnGhost} href={`/api/interviews/${live.id}/ics`} download><Download size={14} aria-hidden />{t('app:interviews.ics')}</a>
             </div>
           </div>

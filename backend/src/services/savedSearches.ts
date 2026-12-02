@@ -19,7 +19,7 @@ export async function alertSavedSearches(db: Db, v: VacancyRow): Promise<number>
   const { rows } = await db.query<{ id: string; user_id: string; name: string; filters: SavedFilters }>(
     `SELECT ss.id, ss.user_id, ss.name, ss.filters FROM saved_searches ss JOIN users u ON u.id = ss.user_id AND u.status = 'active'
      WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = ss.user_id AND n.kind = 'new_match' AND n.link = $1)
-     ORDER BY ss.created_at, ss.id LIMIT 20000`,
+     ORDER BY ss.created_at, ss.rowid LIMIT 20000`,
     [link],
   );
   const fv = toFilterable(v);

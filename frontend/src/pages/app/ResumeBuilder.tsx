@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { RESUME_LANGS, RESUME_TEMPLATES } from '@sdu/shared';
 import { SubTabs, useResumeTabs } from '../../components/SubTabs';
 import { Card, LoadState, PageHeader, btnDanger, btnPrimary } from '../../components/ui';
+import { useConfirm } from '../../components/Confirm';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { apiErrText } from '../../lib/errors';
@@ -20,6 +21,7 @@ export function ResumeBuilder() {
   usePageTitle('nav.builder');
   const tabs = useResumeTabs();
   const toast = useToast();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const { data, error, loading, reload } = useApi<{ docs: Item[]; max: number }>('/api/resume-docs');
   const [title, setTitle] = useState('');
@@ -35,11 +37,11 @@ export function ResumeBuilder() {
     catch (e) { setErr(apiErrText(t, e)); } finally { setBusy(false); }
   };
   const remove = async (d: Item) => {
-    if (!window.confirm(t('app:builder.confirmDelete', { title: d.title }))) return;
+    if (!(await confirm({ message: t('app:builder.confirmDelete', { title: d.title }), confirmLabel: t('app:builder.delete'), danger: true }))) return;
     try { await api('DELETE', `/api/resume-docs/${d.id}`); toast(t('app:builder.deleted')); void reload(); } catch (e) { toast(apiErrText(t, e), 'error'); }
   };
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <SubTabs items={tabs} />
       <PageHeader title={t('app:builder.title')} subtitle={t('app:builder.subtitle')} />
       <Card className="mb-4">

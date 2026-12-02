@@ -67,7 +67,7 @@
     "none": "You have not uploaded a CV yet."
   },
   "search": {
-    "title": "Internships & jobs",
+    "title": "Vacancies",
     "q": "Title, company or skill",
     "industry": "Industry",
     "kind": "Type",
@@ -86,7 +86,26 @@
     "withSalary": "Only with salary",
     "sortSalary": "Highest salary",
     "filters": "Filters",
-    "found": "Found {{n}} vacancies"
+    "found": "Results: {{n}}",
+    "lead": "Search by title, company or skill. Filters stay in the address bar, so a search can be shared.",
+    "save": "Save search",
+    "saveNeedsFilters": "Choose at least one filter to save",
+    "saveName": "Name this search",
+    "saveHint": "We will notify you when a new matching vacancy is published.",
+    "savedToast": "Search saved — you will get a notification for new matches",
+    "savedSearches": "Saved searches",
+    "deleteSaved": "Delete saved search “{{name}}”",
+    "any": "All vacancies",
+    "salaryFromChip": "from ₸{{n}}",
+    "active": "Active filters",
+    "remove": "Remove filter",
+    "clearAll": "Clear all",
+    "emptyTitle": "Nothing found",
+    "publicKicker": "SDU Career · open vacancies",
+    "publicTitle": "Internships and first jobs",
+    "publicLead": "Verified employers of SDU University. Open a vacancy without an account — sign in only when you apply.",
+    "publicCta": "Want your match score and one-click applications?",
+    "highlightLegend": "Highlighted values inside cards match your active filters."
   },
   "detail": {
     "why": "Why this match",
@@ -109,15 +128,31 @@
     "closed": "This vacancy is closed.",
     "employerView": "Employer preview — students see a personal match here.",
     "semantic": "Text similarity is computed by meaning (AI embeddings), also across languages.",
-    "adminView": "Administrator view (read-only)."
+    "adminView": "Administrator view (read-only).",
+    "share": "Copy public link",
+    "shareCopied": "Public link copied",
+    "applied": "Applied",
+    "closedShort": "Vacancy closed",
+    "deadlinePassed": "Deadline has passed"
   },
   "apps": {
     "title": "My applications",
-    "empty": "You have not applied yet. Browse internships to get started.",
+    "empty": "You have not applied yet. Browse vacancies to get started.",
     "withdraw": "Withdraw",
     "withdrawn": "Application withdrawn",
     "history": "History",
-    "appliedOn": "Applied {{date}}"
+    "appliedOn": "Applied {{date}}",
+    "filterDate": "Application date",
+    "dateAll": "Any time",
+    "date7d": "Last 7 days",
+    "date30d": "Last 30 days",
+    "filterMinMatch": "Min match (%)",
+    "sortNewest": "Newest first",
+    "sortOldest": "Oldest first",
+    "sortCompany": "Company name",
+    "sortUpdated": "Last status update",
+    "withdrawModalTitle": "Withdraw application?",
+    "withdrawModalBody": "The employer will no longer see your application as active. You can still see it in your history as Withdrawn."
   },
   "rec": {
     "title": "Recommended for you",
@@ -127,7 +162,14 @@
     "gapsText": "These skills are missing most often in your best matches.",
     "needed": "needed in {{n}} matches",
     "free": "Free",
-    "search": "Search courses"
+    "search": "Search courses",
+    "needed_one": "needed in {{count}} match",
+    "needed_few": "needed in {{count}} matches",
+    "needed_many": "needed in {{count}} matches",
+    "needed_other": "needed in {{count}} matches",
+    "filteredEmptyTitle": "No recommendations match your filters",
+    "gapsEmptyFiltered": "No recommendations match the current filters.",
+    "gapsNone": "You already cover the required skills for these recommendations."
   },
   "mine": {
     "title": "My vacancies",
@@ -137,7 +179,8 @@
     "status": {
       "draft": "Draft",
       "published": "Published",
-      "closed": "Closed"
+      "closed": "Closed",
+      "expired": "Expired"
     },
     "applicants": "{{n}} applicants",
     "edit": "Edit",
@@ -155,7 +198,33 @@
     "request": "Publish after approval",
     "cancelRequest": "Cancel auto-publish",
     "requestCancelled": "It will stay a draft",
-    "requestedHidden": "Waiting for approval — published automatically once your company is approved."
+    "requestedHidden": "Waiting for approval — published automatically once your company is approved.",
+    "confirmDelete": "Delete this vacancy? This cannot be undone.",
+    "confirmClose": "Close this vacancy? Students will stop seeing it.",
+    "searchPh": "Search vacancies…",
+    "searchEmptyTitle": "No vacancies found for \"{{q}}\"",
+    "draftsCompact": "{{count}} draft(s) are hidden from students — click Publish on a card when ready.",
+    "noDeadline": "No deadline",
+    "colType": "Type",
+    "colApplicants": "Applicants",
+    "colDeadline": "Deadline",
+    "colCreated": "Created",
+    "openFullPage": "Open full page",
+    "vacancySummary": "Vacancy description & requirements",
+    "applicantDetails": "Skills & cover note",
+    "cannotEditClosed": "Closed vacancies cannot be edited",
+    "alreadyClosed": "This vacancy is already closed",
+    "cannotDeleteWithApplicants": "Cannot delete a vacancy with applicants",
+    "modal": {
+      "publishTitle": "Publish vacancy?",
+      "publishBody": "Students will be able to see this vacancy and apply to it immediately.",
+      "requestTitle": "Request publication?",
+      "requestBody": "This vacancy will be published automatically as soon as an admin approves your company.",
+      "unrequestTitle": "Cancel publication request?",
+      "unrequestBody": "This vacancy will remain a private draft until you request or publish it again.",
+      "closeTitle": "Close vacancy?",
+      "deleteTitle": "Delete vacancy?"
+    }
   },
   "form": {
     "titleNew": "New vacancy",
@@ -205,11 +274,24 @@
     "has": "Has",
     "lacks": "Lacks",
     "forVacancy": "Vacancy",
-    "statusChanged": "Status updated"
+    "statusChanged": "Status updated",
+    "board": "Board",
+    "list": "List",
+    "view": "Applicants view",
+    "emptyColumn": "No one here",
+    "moveTo": "Move to…",
+    "noMatchedSkills": "No matched skills",
+    "noMissingSkills": "No missing skills",
+    "boardScrollHint": "{{n}} hiring stages — scroll horizontally or drag cards between columns",
+    "scrollLeft": "Scroll stages left",
+    "scrollRight": "Scroll stages right",
+    "missingCount": "−{{n}} missing"
   },
   "cand": {
     "title": "All candidates",
-    "subtitle": "Applicants for all your vacancies, best match first."
+    "subtitle": "Applicants for all your vacancies, best match first.",
+    "searchPh": "Search candidates…",
+    "searchEmptyTitle": "No candidates found for \"{{q}}\""
   },
   "notif": {
     "title": "Notifications",
@@ -234,14 +316,21 @@
     "subtitle": "Review new companies. Only approved companies can publish vacancies.",
     "filter": "Filter by review status",
     "tabs": {
+      "all": "All companies",
       "pending": "Pending",
       "approved": "Approved",
       "rejected": "Rejected"
     },
     "empty": {
+      "all": "No companies yet.",
       "pending": "No companies are waiting for approval.",
       "approved": "No approved companies yet.",
       "rejected": "No rejected companies."
+    },
+    "status": {
+      "pending": "Awaiting decision",
+      "approved": "Approved",
+      "rejected": "Rejected"
     },
     "approve": "Approve",
     "reject": "Reject",
@@ -256,7 +345,14 @@
     "reason": "Reason",
     "reasonLabel": "Reason for rejection (optional, shown to the employer)",
     "reasonPh": "e.g. The IIN does not match the company name",
-    "confirmReject": "Reject company"
+    "confirmReject": "Reject company",
+    "rejectApprovedWarn": "This company is already approved. Once rejected, its published vacancies ({{count}} now) are hidden from students right away. They come back if you approve the company again.",
+    "navPending": "Awaiting approval: {{count}}",
+    "searchPh": "Search by company name, BIN, industry, city, contact, email or phone…",
+    "filterStatus": "Approval status",
+    "filterSize": "Company size",
+    "filterDate": "Registration date",
+    "searchEmptyTitle": "No companies match your search and filters"
   },
   "an": {
     "title": "Platform analytics",
@@ -291,7 +387,15 @@
     "add": "Add to favourites",
     "remove": "Remove from favourites",
     "title": "Favourite vacancies",
-    "empty": "Nothing here yet. Tap the star on a vacancy to save it."
+    "empty": "Nothing here yet. Tap the star on a vacancy to save it.",
+    "availabilityLabel": "Availability",
+    "availActive": "Open vacancies",
+    "availUnavailable": "Closed or expired",
+    "sortSaved": "Recently saved",
+    "sortDeadline": "Application deadline",
+    "removedUndo": "Removed \"{{title}}\" from favourites.",
+    "undo": "Undo",
+    "filteredEmptyTitle": "No favourites match your filters"
   },
   "whatif": {
     "title": "What if you learn…",
@@ -336,7 +440,7 @@
     "anniv": "30 years of SDU University",
     "how": "How it works",
     "s1t": "Create a profile",
-    "s1": "Register with your @sdu.edu.kz address and import your transcript — skills appear on their own.",
+    "s1": "Register with your email and import your transcript — skills appear on their own.",
     "s2t": "See your match",
     "s2": "Every vacancy shows a percentage and tells you which skills to add.",
     "s3t": "Apply in one click",
@@ -344,7 +448,16 @@
     "ctaTitle": "Your first step takes two minutes",
     "ctaText": "Join students and employers of SDU University.",
     "kicker": "Career platform",
-    "why": "Why SDU Career"
+    "why": "Why SDU Career",
+    "trusted": "Companies on the platform",
+    "popular": "Popular:",
+    "verified": "Verified companies only",
+    "photoCaption": "Your career starts here",
+    "matchPreview": "Excellent match",
+    "alertPreview": "New matching vacancy",
+    "opportunities": "Opportunities to grow",
+    "smartChoice": "A smarter career move",
+    "footerTag": "Made for ambitious students"
   },
   "dash": {
     "hello": "Hello, {{name}}",
@@ -376,9 +489,7 @@
     "latestApplicants": "Best new applicants",
     "noApplicants": "No applicants yet — publish a vacancy to get started.",
     "myVacancies": "My vacancies",
-    "createFirst": "Create your first vacancy",
-    "pendingEmployers": "Employers awaiting approval",
-    "nothingPending": "Nothing to approve"
+    "createFirst": "Create your first vacancy"
   },
   "menu": {
     "account": "Account",
@@ -399,7 +510,9 @@
       "revoke": "Turn off AI",
       "on": "AI enabled",
       "rulesMode": "AI service is not configured — rule-based mode.",
-      "privacy": "Texts are processed by a third-party AI service (DeepSeek). Identifiers are removed first."
+      "privacy": "Texts are processed by a third-party AI service (DeepSeek). Identifiers are removed first.",
+      "learnMore": "Learn more & enable",
+      "hide": "Hide details"
     },
     "tabs": {
       "cv": "CV analysis",
@@ -450,7 +563,70 @@
       "loading": "Thinking…",
       "strengths": "Strengths",
       "gaps": "Gaps",
-      "next": "Next steps"
+      "next": "Next steps",
+      "modalTitle": "Match explanation",
+      "retry": "Try again",
+      "radarTitle": "Criteria profile",
+      "radarAria": "Match criteria radar chart: {{summary}}",
+      "breakdownTitle": "Score breakdown",
+      "weight": "weight {{w}}%",
+      "gpaPenalty": "Penalty (−25%)",
+      "gpaOk": "Meets requirement",
+      "criteria": {
+        "skills": "Required skills",
+        "text": "Profile & CV relevance",
+        "fit": "Industry & interest fit",
+        "location": "Location & format",
+        "gpa": "GPA requirement"
+      },
+      "criteriaShort": {
+        "skills": "Skills",
+        "text": "Profile",
+        "fit": "Industry",
+        "location": "Location",
+        "gpa": "GPA"
+      },
+      "skillsBreakdown": "Skills coverage",
+      "skillsRatio": "{{matched}} matched · {{partial}} partial · {{missing}} missing",
+      "matchedSkills": "Matched skills",
+      "partialSkills": "Partially matched",
+      "missingSkills": "Missing skills",
+      "noPartialSkills": "No partial matches",
+      "partialVia": "Related to {{via}}",
+      "learnTitle": "What the student can learn",
+      "learnEmpty": "All listed required skills are already covered.",
+      "priority": {
+        "high": "High priority",
+        "medium": "Recommended"
+      },
+      "reasonMissing": "{{skill}} — listed as required in the vacancy, not found in the profile.",
+      "reasonPartial": "{{skill}} — related to {{via}}, worth deepening for this role.",
+      "resource": {
+        "course": "Structured course",
+        "project": "Hands-on project",
+        "docs": "Official docs & lab",
+        "practice": "Coding practice"
+      },
+      "notesTitle": "Employer notes & next steps",
+      "risks": "Risks & gaps",
+      "noStrengths": "No notable strengths recorded yet.",
+      "noRisks": "No major risks identified.",
+      "note": {
+        "allSkillsMatched": "Covers all {{n}} required skills.",
+        "someSkillsMatched": "Directly matches {{got}} of {{total}} required skills.",
+        "hasRelatedSkills": "Has {{n}} related skill(s) giving partial credit.",
+        "gpaAboveMin": "GPA {{gpa}} meets or exceeds the {{min}} requirement.",
+        "gpaHigh": "Strong academic standing (GPA {{gpa}}).",
+        "hasExperience": "Has {{n}} year(s) of relevant experience.",
+        "remoteFormat": "Remote role — no location barriers.",
+        "locationMatch": "Candidate is in the same city as the vacancy.",
+        "industryAligned": "Career interest aligns closely with the vacancy industry.",
+        "missingCoreSkills": "Missing {{n}} required skill(s) without a close equivalent.",
+        "gpaBelowMin": "GPA {{gpa}} is below the vacancy minimum ({{min}}).",
+        "locationMismatch": "Different city and relocation preference may need confirmation.",
+        "incompleteProfile": "Profile or CV text is brief — consider asking for project details.",
+        "noExperience": "No prior work experience listed (entry-level / internship profile)."
+      }
     },
     "autofill": {
       "title": "Autofill from a job posting (AI)",
@@ -647,7 +823,8 @@
     "savedToast": "Résumé saved",
     "saveInvalid": "Not saved: fix the highlighted fields first.",
     "saveFailed": "Résumé not saved: {{reason}}",
-    "leaveInvalid": "Some fields are invalid, so the latest changes are not saved. Leave anyway?"
+    "leaveInvalid": "Some fields are invalid, so the latest changes are not saved. Leave anyway?",
+    "leave": "Leave without saving"
   },
   "account": {
     "emailTitle": "E-mail notifications",
@@ -734,6 +911,31 @@
       "accepted": "Confirmed",
       "declined": "Declined",
       "cancelled": "Cancelled"
-    }
+    },
+    "confirmCancel": "Cancel this interview?"
+  },
+  "confirmTitle": "Please confirm",
+  "public": {
+    "back": "All vacancies",
+    "studentHint": "You are signed in: open the vacancy in your account to see your match and apply.",
+    "apply": "Open and apply",
+    "applyTitle": "How to apply",
+    "applyText": "Create a student account to apply in one click and track the status. It takes about two minutes.",
+    "register": "Create a student account",
+    "freeText": "Free for students. No CV required to apply.",
+    "company": "Company",
+    "allVacancies": "All vacancies of this company",
+    "similar": "Similar vacancies",
+    "companyMeta": "Open vacancies at {{name}} — SDU Career."
+  },
+  "listSearch": {
+    "clear": "Clear search",
+    "count": "Found: {{n}} of {{total}}",
+    "appsPh": "Search applications by title or company",
+    "appsEmpty": "No applications found",
+    "vacPh": "Search vacancies by title, company or skill",
+    "vacEmpty": "No vacancies found",
+    "tryOther": "Try another word or clear the search.",
+    "emptyHint": "Try another keyword or clear the search filter."
   }
 }

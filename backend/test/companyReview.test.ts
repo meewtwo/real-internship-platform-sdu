@@ -77,11 +77,45 @@ describe('company review by an admin', () => {
     await makeEmployer();
     await new Client().post('/api/auth/register/employer', employerPayload()); // unverified: not up for review yet
     const r = (await admin.get('/api/admin/employers?status=pending')).body;
-    expect(r.counts).toEqual({ pending: 1, approved: 1, rejected: 0 });
+    expect(r.counts).toEqual({ all: 2, pending: 1, approved: 1, rejected: 0 });
     expect(r.employers).toHaveLength(1);
     expect(r.employers[0]).toMatchObject({ id: pend.id, companyName: 'Acme Technologies LLP', industry: 'it_software', size: 's51_200', city: 'astana', reviewStatus: 'pending', contactName: 'Timur', position: 'HR Manager' });
     expect((await admin.get('/api/admin/employers?status=approved')).body.employers).toHaveLength(1);
     expect((await admin.get('/api/admin/employers?status=nope')).status).toBe(400);
+  });
+
+  it('"all" lists every company newest first with the same counts; /employers/counts returns just the counts', async () => {
+    const admin = await makeAdmin();
+    const older = await makeEmployer();
+    await sql(`UPDATE users SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = $1`, [older.id]);
+    const newer = await makeEmployer({ active: false });
+    const r = (await admin.get('/api/admin/employers?status=all')).body;
+    expect(r.employers.map((e: any) => e.id)).toEqual([newer.id, older.id]);
+    expect(r.employers.map((e: any) => e.reviewStatus)).toEqual(['pending', 'approved']);
+    expect(r.counts).toEqual({ all: 2, pending: 1, approved: 1, rejected: 0 });
+    expect((await admin.get('/api/admin/employers/counts')).body).toEqual({ counts: r.counts });
+  });
+
+  it('an approved company can be rejected: account back to pending, published vacancies hidden from students (not unpublished), re-approval restores them', async () => {
+    const admin = await makeAdmin();
+    const e = await makeEmployer();
+    const v = (await e.client.post('/api/vacancies', vacancyPayload())).body.vacancy.id;
+    expect((await e.client.post(`/api/vacancies/${v}/publish`)).status).toBe(200);
+    const s = await makeStudent();
+    expect((await s.client.get(`/api/vacancies/${v}`)).status).toBe(200);
+
+    const rej = await admin.post(`/api/admin/employers/${e.id}/reject`, { reason: 'Fake company' });
+    expect(rej.body).toMatchObject({ ok: true, status: 'pending', reviewStatus: 'rejected', rejectionReason: 'Fake company' });
+    expect((await sql('SELECT status FROM users WHERE id = $1', [e.id]))[0].status).toBe('pending');
+    expect((await sql('SELECT status FROM vacancies WHERE id = $1', [v]))[0].status).toBe('published');
+    expect((await s.client.get(`/api/vacancies/${v}`)).status).toBe(404);
+    expect(await kinds(e.client)).toContain('employer_rejected');
+    expect((await sql(`SELECT count(*) AS n FROM audit_log WHERE action = 'employer.reject' AND target_id = $1`, [e.id]))[0].n).toBe(1);
+    expect((await admin.get('/api/admin/employers/counts')).body.counts).toMatchObject({ approved: 0, rejected: 1 });
+    expect((await admin.post(`/api/admin/employers/${e.id}/reject`)).status).toBe(404); // already rejected
+
+    expect((await admin.post(`/api/admin/employers/${e.id}/approve`)).body).toMatchObject({ status: 'active', reviewStatus: 'approved' });
+    expect((await s.client.get(`/api/vacancies/${v}`)).status).toBe(200);
   });
 
   it('reject with a reason → employer can still sign in, sees the reason, cannot publish, is notified; approve later unlocks publishing', async () => {

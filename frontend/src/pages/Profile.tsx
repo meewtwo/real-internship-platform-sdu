@@ -1,16 +1,20 @@
 import { AccountSettings } from '../components/AccountSettings';
-import { AtSign, BookOpen, Briefcase, Building2, Calendar, Factory, Fingerprint, GraduationCap, Globe, Hash, Loader2, MapPin, Phone, Target, TrendingUp, User, Users } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AtSign, BookOpen, Briefcase, Building2, Calendar, Factory, Fingerprint, GraduationCap, Globe, Hash, ImagePlus, Loader2, MapPin, Phone, Target, TrendingUp, Trash2, User, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CITY_KEYS, COMPANY_SIZE_KEYS, INDUSTRY_KEYS, INTEREST_KEYS, MAJOR_KEYS, RELOCATION_KEYS, YEAR_KEYS, formatPhoneMask, sanitizeGpaInput, validateEmployerProfile, validateStudentProfile } from '@sdu/shared';
 import { CityField, MonthYearField, SelectField, SelectWithOtherField } from '../components/Controls';
+import { CompanyLogo } from '../components/CompanyLogo';
 import { TextField } from '../components/Field';
+import { btnGhost } from '../components/ui';
 import { SegmentedField } from '../components/SegmentedField';
+import { SkillSuggestions } from '../components/SkillSuggestions';
 import { TagInput } from '../components/TagInput';
 import { useToast } from '../components/Toast';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { apiErrText } from '../lib/errors';
+import { removeCompanyLogo, saveCompanyLogo } from '../lib/companyLogo';
 import { useAppForm } from '../lib/form';
 import { usePageTitle } from '../lib/usePageTitle';
 import { DescriptionField } from './EmployerRegister';
@@ -30,7 +34,7 @@ function SaveBar({ dirty, valid, busy, error }: { dirty: boolean; valid: boolean
   return (
     <div className="sticky bottom-0 -mx-4 mt-2 flex items-center justify-between gap-3 rounded-b-3xl bg-white/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
       <p role="alert" className="min-w-0 text-[13px] font-semibold text-danger-text">{error}</p>
-      <button type="submit" disabled={!dirty || !valid || busy} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-navy hover:bg-navy-deep btn-press px-6 text-[14px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
+      <button type="submit" disabled={!dirty || !valid || busy} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press px-6 text-[14px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
         {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />{t('saving')}</> : t('save')}
       </button>
     </div>
@@ -107,6 +111,7 @@ function StudentProfile() {
         <SegmentedField name="relocation" label={t('auth:fields.relocation')} value={v.relocation as never} options={opt(t, 'relocation', RELOCATION_KEYS) as never} onChange={(x) => { set('relocation', x); touch('relocation'); }} error={shown('relocation')} />
         <div className="sm:col-span-2 lg:col-span-3">
           <TagInput label={t('profile:skills.label')} value={v.skills} onChange={(x) => { set('skills', x); touch('skills'); }} max={30} suggest placeholder={t('profile:skills.placeholder')} hint={t('profile:skills.hint')} error={shown('skills')} />
+          <SkillSuggestions by={{ interest: v.interestArea }} title={t('profile:skills.suggested')} value={v.skills} max={30} onAdd={(x) => { set('skills', x); touch('skills'); }} />
         </div>
         <div className="sm:col-span-2 lg:col-span-3">
           <TagInput label={t('profile:interests.label')} value={v.interests} onChange={(x) => { set('interests', x); touch('interests'); }} max={10} placeholder={t('profile:interests.placeholder')} hint={t('profile:interests.hint')} error={shown('interests')} />
@@ -119,7 +124,7 @@ function StudentProfile() {
 
 // ───────────────────────── Employer ─────────────────────────
 interface Review { status: 'pending' | 'approved' | 'rejected'; reason: string | null; reviewedAt: string | null }
-const STATUS_CLS = { active: 'bg-lime text-navy', pending: 'bg-amber-100 text-amber-900', rejected: 'bg-danger/10 text-danger-text' } as const;
+const STATUS_CLS = { active: 'bg-ok/15 text-ok-text ring-1 ring-ok/30', pending: 'bg-amber-50 text-amber-900 ring-1 ring-amber-300', rejected: 'bg-danger/10 text-danger-text ring-1 ring-danger/30' } as const;
 const E_DEFAULTS = { companyName: '', industry: '', industryOther: '', size: '', city: '', cityOther: '', contactName: '', contactSurname: '', position: '', phone: '', website: '', description: '' };
 type EV = typeof E_DEFAULTS;
 
@@ -131,6 +136,9 @@ function EmployerProfile() {
   const [loadError, setLoadError] = useState('');
   const [bin, setBin] = useState('');
   const [review, setReview] = useState<Review | null>(null);
+  const [logoUpdatedAt, setLogoUpdatedAt] = useState<string | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInput = useRef<HTMLInputElement>(null);
   const [base, setBase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -138,19 +146,22 @@ function EmployerProfile() {
   const form = useAppForm<EV>({ defaults: E_DEFAULTS, validate });
   const { values: v, shown, set, touch } = form;
 
-  const apply = useCallback((p: Record<string, unknown>) => {
+  const apply = useCallback((p: Record<string, unknown>, logo?: string | null) => {
     const next: EV = {
       companyName: String(p.companyName ?? ''), industry: String(p.industry ?? ''), industryOther: String(p.industryOther ?? ''), size: String(p.size ?? ''), city: String(p.city ?? ''), cityOther: String(p.cityOther ?? ''),
       contactName: String(p.contactName ?? ''), contactSurname: String(p.contactSurname ?? ''), position: String(p.position ?? ''), phone: formatPhoneMask(String(p.phone ?? '')),
       website: String(p.website ?? ''), description: String(p.description ?? ''),
     };
     setBin(String(p.bin ?? ''));
+    if (logo !== undefined) setLogoUpdatedAt(logo ? String(logo) : null);
     for (const [k, val] of Object.entries(next)) set(k as keyof EV & string, val as never);
     setBase(JSON.stringify(next));
   }, [set]);
 
   useEffect(() => {
-    api<{ profile: Record<string, unknown>; review?: Review | null }>('GET', '/api/profile').then((r) => { apply(r.profile); setReview(r.review ?? null); setLoaded(true); }).catch((e) => setLoadError(apiErrText(t, e)));
+    api<{ profile: Record<string, unknown>; review?: Review | null; logoUpdatedAt?: string | null }>('GET', '/api/profile')
+      .then((r) => { apply(r.profile, r.logoUpdatedAt); setReview(r.review ?? null); setLoaded(true); })
+      .catch((e) => setLoadError(apiErrText(t, e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -161,13 +172,24 @@ function EmployerProfile() {
     if (!form.valid || busy) return;
     setBusy(true); setError('');
     try {
-      const r = await api<{ profile: Record<string, unknown> }>('PUT', '/api/profile/employer', { ...v, website: v.website.trim() || undefined, description: v.description.trim() || undefined });
-      apply(r.profile); toast(t('toast.saved'));
+      const r = await api<{ profile: Record<string, unknown>; logoUpdatedAt?: string | null }>('PUT', '/api/profile/employer', { ...v, website: v.website.trim() || undefined, description: v.description.trim() || undefined });
+      apply(r.profile, r.logoUpdatedAt); toast(t('toast.saved'));
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) form.setServerErrors(err.fields); else setError(apiErrText(t, err));
     } finally { setBusy(false); }
   };
   const ok = (n: string) => !form.errors[n];
+  const pickLogo = async (file: File | undefined) => {
+    if (!file) return;
+    setLogoBusy(true);
+    try { setLogoUpdatedAt(await saveCompanyLogo(file)); toast(t('profile:employer.logoSaved')); }
+    catch (e) { toast(e instanceof Error && !('status' in e) ? t('errors:LOGO_TOO_LARGE') : apiErrText(t, e), 'error'); }
+    finally { setLogoBusy(false); if (logoInput.current) logoInput.current.value = ''; }
+  };
+  const dropLogo = async () => {
+    try { await removeCompanyLogo(); setLogoUpdatedAt(null); toast(t('profile:employer.logoRemoved')); }
+    catch (e) { toast(apiErrText(t, e), 'error'); }
+  };
   const companyStatus = user?.status === 'active' ? 'active' : review?.status === 'rejected' ? 'rejected' : 'pending';
   if (loadError) return <p role="alert" className="rounded-2xl bg-white p-4 font-semibold text-danger-text">{loadError}</p>;
   if (!loaded) return <p className="p-4 text-muted">{t('loading')}</p>;
@@ -176,6 +198,21 @@ function EmployerProfile() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div><h1 className="text-2xl font-extrabold text-navy">{t('profile:employer.title')}</h1><p className="mb-4 text-sm text-muted">{t('profile:employer.subtitle')}</p></div>
         <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${STATUS_CLS[companyStatus]}`}>{t('profile:status.label')}: {t(`profile:status.${companyStatus}`)}</span>
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-page/60 p-4">
+        <CompanyLogo name={v.companyName} companyId={user?.id} logoUpdatedAt={logoUpdatedAt} size="lg" />
+        <div className="min-w-[220px] flex-1">
+          <h2 className="text-[15px] font-extrabold text-navy">{t('profile:employer.logoTitle')}</h2>
+          <p className="text-[12.5px] leading-5 text-muted">{t('profile:employer.logoHint')}</p>
+        </div>
+        <input ref={logoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label={t('profile:employer.logoUpload')} tabIndex={-1} onChange={(e) => void pickLogo(e.target.files?.[0])} />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={logoBusy} className={btnGhost} onClick={() => logoInput.current?.click()}>
+            {logoBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ImagePlus size={14} aria-hidden />}
+            {logoUpdatedAt ? t('profile:employer.logoReplace') : t('profile:employer.logoUpload')}
+          </button>
+          {logoUpdatedAt && <button type="button" className={btnGhost} onClick={() => void dropLogo()}><Trash2 size={14} aria-hidden />{t('profile:employer.logoRemove')}</button>}
+        </div>
       </div>
       <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
         <TextField name="bin" label={t('profile:readonly.bin')} value={bin} icon={<Fingerprint size={16} />} readOnly onChange={() => undefined} errLines={1} />

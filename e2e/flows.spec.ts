@@ -108,16 +108,20 @@ test.describe('student registration (desktop single screen)', () => {
     await p2.context().close();
   });
 
-  test('email domain rules: lookalikes and other domains are blocked', async ({ page }) => {
+  test('email domain rules: broken syntax and disposable-looking emails are flagged, any real domain is accepted', async ({ page }) => {
     await register(page);
     const email = page.getByLabel('University email');
-    for (const bad of ['a@gmail.com', 'a@sdu.edu.kz.evil.com', 'a@sdu-edu.kz', 'a@xsdu.edu.kz', 'a@mail.sdu.edu.kz', 'a@@sdu.edu.kz']) {
+    // Students may use any real mailbox (Gmail, Mail.ru …): only broken syntax is rejected.
+    for (const bad of ['a@@sdu.edu.kz', 'a@@gmail.com', 'not an email', 'a@bad_tld.com']) {
       await email.fill(bad);
       await email.blur();
-      await expect(page.locator('p[id$="-err"]').filter({ hasText: /@sdu\.edu\.kz|valid email/ }).first(), bad).toBeVisible();
+      await expect(page.locator('p[id$="-err"]').filter({ hasText: /valid email/i }).first(), bad).toBeVisible();
     }
-    await email.fill('Valid.Name@SDU.EDU.KZ');
-    await expect(page.locator('p[id$="-err"]').filter({ hasText: /@sdu\.edu\.kz|valid email/ })).toHaveCount(0);
+    for (const good of ['a@gmail.com', 'a@sdu.edu.kz.evil.com', 'a@sdu-edu.kz', 'Valid.Name@SDU.EDU.KZ']) {
+      await email.fill(good);
+      await email.blur();
+      await expect(page.locator('p[id$="-err"]').filter({ hasText: /valid email/i }), good).toHaveCount(0);
+    }
   });
 
   test('GPA control blocks e, +, -, letters and more than 2 decimals; comma becomes dot', async ({ page }) => {
@@ -357,7 +361,11 @@ test.describe('profiles (persisted through the API)', () => {
     await page.getByLabel('Phone').fill(e.phone7);
     await page.getByLabel('Work email').fill('boss@gmail.com');
     await page.getByLabel('Work email').blur();
-    await expect(page.getByText('Use a corporate email (no free providers)')).toBeVisible();
+    // Free providers are allowed; only broken syntax and disposable domains are rejected.
+    await expect(page.locator('p[id$="-err"]').filter({ hasText: /.+/ })).toHaveCount(0);
+    await page.getByLabel('Work email').fill('boss@mailinator.com');
+    await page.getByLabel('Work email').blur();
+    await expect(page.getByText('Disposable email addresses are not allowed')).toBeVisible();
     await expect(next).toBeDisabled();
     await page.getByLabel('Work email').fill(e.email);
     await next.click();

@@ -92,7 +92,7 @@ export const FREE_EMAIL_DOMAINS = new Set([
   'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.de', 'gmx.net', 'zoho.com', 'mail.com', 'yandex.com',
   'mail.kz', 'inbox.kz', 'bk.kz', 'list.kz', 'tut.by', 'ukr.net', 'qq.com', '163.com', '126.com', 'yeah.net',
 ]);
-const FREE_EMAIL_PATTERNS = [/^yandex\.[a-z.]+$/, /^yahoo\.[a-z.]+$/, /^ymail\.com$/, /^hotmail\.[a-z.]+$/, /^outlook\.[a-z.]+$/, /^live\.[a-z.]+$/];
+export const FREE_EMAIL_PATTERNS = [/^yandex\.[a-z.]+$/, /^yahoo\.[a-z.]+$/, /^ymail\.com$/, /^hotmail\.[a-z.]+$/, /^outlook\.[a-z.]+$/, /^live\.[a-z.]+$/];
 export const DISPOSABLE_EMAIL_DOMAINS = new Set([
   'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com', 'yopmail.com', 'yopmail.fr',
   'tempmail.com', 'temp-mail.org', 'temp-mail.io', '10minutemail.com', '10minutemail.net', 'trashmail.com',
@@ -129,14 +129,19 @@ const domainMatches = (domain: string, set: Set<string>) => {
   return false;
 };
 
-/** Corporate email: valid syntax, not a free provider, not disposable, not the student domain. */
+/** Student email: any syntactically valid address (university, Gmail, Mail.ru …). Lowercased. */
+export function validateStudentEmail(v: unknown): Result<string> {
+  const p = parseEmailSyntax(v);
+  return p.ok ? ok(p.value.email) : p;
+}
+
+/** Employer email: valid syntax, not disposable, not the student domain. Free providers (Gmail, Mail.ru …) are allowed. */
 export function validateWorkEmail(v: unknown): Result<string> {
   const p = parseEmailSyntax(v);
   if (!p.ok) return p;
   const { domain, email } = p.value;
   if (domain === 'sdu.edu.kz' || domain.endsWith('.sdu.edu.kz')) return fail('EMAIL_DOMAIN_NOT_ALLOWED');
   if (domainMatches(domain, DISPOSABLE_EMAIL_DOMAINS) || DISPOSABLE_PATTERN.test(domain)) return fail('EMAIL_DISPOSABLE');
-  if (domainMatches(domain, FREE_EMAIL_DOMAINS) || FREE_EMAIL_PATTERNS.some((re) => re.test(domain))) return fail('EMAIL_NOT_CORPORATE');
   return ok(email);
 }
 

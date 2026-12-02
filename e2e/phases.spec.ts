@@ -50,7 +50,7 @@ test.describe('phases 2-6 end to end', () => {
     // student: sees the vacancy with a match %, the explanation, then applies in one click
     const s = await stuCtx.newPage();
     await uiLogin(s, 'student', stu.id);
-    await nav(s, 'Internships').click();
+    await nav(s, 'Vacancies').click();
     const card = s.getByRole('listitem').filter({ hasText: 'Python SQL Data Analyst Intern' });
     await expect(card.getByRole('img', { name: /Match: \d+ percent/ })).toBeVisible();
     await expect(s.getByRole('button', { name: 'Bell' }).or(s.getByRole('link', { name: /Notifications \(\d+ unread\)/ }))).toBeVisible();
@@ -159,8 +159,8 @@ test.describe('phases 2-6 end to end', () => {
     expect(dl.status()).toBe(200);
     expect(dl.headers()['content-type']).toBe('application/pdf');
     await page.goto('/cv');
-    page.once('dialog', (d) => void d.accept());
     await page.getByRole('button', { name: 'Delete CV' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete CV' }).click();
     await expect(page.getByText('CV deleted')).toBeVisible();
   });
 

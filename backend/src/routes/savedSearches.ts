@@ -11,7 +11,7 @@ const dto = (r: { id: string; name: string; filters: unknown; created_at: string
 
 savedSearches.get('/', async (c) => {
   const { rows } = await c.var.db.query<{ id: string; name: string; filters: unknown; created_at: string }>(
-    'SELECT id, name, filters, created_at FROM saved_searches WHERE user_id = $1 ORDER BY created_at, id', [c.var.auth!.user.id]);
+    'SELECT id, name, filters, created_at FROM saved_searches WHERE user_id = $1 ORDER BY created_at, rowid', [c.var.auth!.user.id]);
   return c.json({ searches: rows.map(dto), max: MAX_SAVED_SEARCHES });
 });
 

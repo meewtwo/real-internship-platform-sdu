@@ -53,9 +53,9 @@ export function Recover({ role }: { role: PublicRole }) {
   if (stage === 'done') {
     return (
       <div className="py-4 text-center">
-        <span className="mx-auto mb-2 grid h-14 w-14 place-items-center rounded-full bg-lime text-navy"><CheckCircle2 size={30} aria-hidden /></span>
+        <span className="mx-auto mb-2 grid h-14 w-14 place-items-center rounded-full bg-ok/15 text-ok-text"><CheckCircle2 size={30} aria-hidden /></span>
         <p role="status" className="mb-4 text-[14px] font-semibold text-navy">{t('auth:recover.done')}</p>
-        <Link to={`/login?role=${role}`} className="inline-flex h-11 items-center justify-center rounded-lg bg-navy hover:bg-navy-deep btn-press px-6 text-[15px] font-extrabold text-white">{t('auth:recover.toLogin')}</Link>
+        <Link to={`/login?role=${role}`} className="inline-flex h-11 items-center justify-center rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press px-6 text-[15px] font-extrabold text-white">{t('auth:recover.toLogin')}</Link>
       </div>
     );
   }
@@ -72,7 +72,7 @@ export function Recover({ role }: { role: PublicRole }) {
       {stage === 'id' ? (
         <form onSubmit={(e) => void sendCode(e)} noValidate>
           {idField}
-          <button type="submit" disabled={!idCheck.ok || busy} className="mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-navy hover:bg-navy-deep btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
+          <button type="submit" disabled={!idCheck.ok || busy} className="mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
             {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />{t('auth:recover.sending')}</> : t('auth:recover.sendCode')}
           </button>
         </form>
@@ -84,7 +84,7 @@ export function Recover({ role }: { role: PublicRole }) {
           <PasswordField name="password" label={t('auth:fields.newPassword')} value={v.password} icon={<Lock size={16} />} autoComplete="new-password" errLines={1} onChange={(x) => { form.set('password', x); if (v.confirmPassword) form.touch('confirmPassword'); }} onBlur={() => form.touch('password')} error={form.shown('password')} valid={!form.errors.password} />
           <PasswordField name="confirmPassword" label={t('auth:fields.confirmPassword')} value={v.confirmPassword} icon={<Lock size={16} />} autoComplete="new-password" errLines={1} onChange={(x) => form.set('confirmPassword', x)} onBlur={() => form.touch('confirmPassword')} error={form.shown('confirmPassword')} valid={!form.errors.confirmPassword && v.password !== ''} />
           <div className="mb-3"><PasswordChecklist password={v.password} ctx={{ email: role === 'employer' ? identifier : undefined, studentId: role === 'student' ? identifier : undefined }} compact /></div>
-          <button type="submit" disabled={busy || code.length !== 6 || !form.valid} className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-navy hover:bg-navy-deep btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
+          <button type="submit" disabled={busy || code.length !== 6 || !form.valid} className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
             {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />{t('auth:recover.submitting')}</> : t('auth:recover.submit')}
           </button>
           <button type="button" onClick={() => { setStage('id'); setCode(''); setError(''); }} className="mx-auto mt-2 block text-[12px] font-semibold text-muted underline underline-offset-2 hover:text-navy">{t('auth:recover.back')}</button>

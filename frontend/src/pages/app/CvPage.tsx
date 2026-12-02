@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SubTabs, useResumeTabs } from '../../components/SubTabs';
 import { Card, LoadState, PageHeader, SkillChips, btnDanger, btnGhost, btnPrimary } from '../../components/ui';
+import { useConfirm } from '../../components/Confirm';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { apiErrText } from '../../lib/errors';
@@ -17,6 +18,7 @@ export function CvPage() {
   usePageTitle('nav.cv');
   const tabs = useResumeTabs();
   const toast = useToast();
+  const confirm = useConfirm();
   const { data, error, loading, setData } = useApi<{ cv: Cv | null }>('/api/cv');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -43,12 +45,12 @@ export function CvPage() {
     } catch (e) { toast(apiErrText(t, e), 'error'); }
   };
   const remove = async () => {
-    if (!window.confirm(t('app:confirm'))) return;
+    if (!(await confirm({ message: t('app:confirm'), confirmLabel: t('app:cv.delete'), danger: true }))) return;
     try { await api('DELETE', '/api/cv'); setData({ cv: null }); toast(t('app:cv.deleted')); } catch (e) { toast(apiErrText(t, e), 'error'); }
   };
   const cv = data?.cv;
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <SubTabs items={tabs} />
       <PageHeader title={t('app:cv.title')} subtitle={t('app:cv.subtitle')} />
       <LoadState loading={loading} error={error} />

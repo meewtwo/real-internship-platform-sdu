@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /jobs
+Allow: /companies
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /messages
+Disallow: /applications
+Disallow: /notifications
+Disallow: /resume
+Disallow: /cv
+Disallow: /admin
+Disallow: /analytics
+Disallow: /unsubscribe

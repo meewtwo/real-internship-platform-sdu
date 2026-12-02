@@ -58,6 +58,7 @@ migrations_dir = "../database/d1"
 # max_batch_size = 10
 # max_retries = 3
 
-# Workers AI for semantic matching (multilingual embeddings, no API key needed). Uncomment to enable:
-# [ai]
-# binding = "AI"
+# Workers AI for semantic matching (multilingual embeddings, no API key needed). Fills student_embeddings / vacancy_embeddings
+# (on profile/CV save, on publish, and by the 15-minute cron backfill). Without it those tables stay empty and matching is lexical only.
+[ai]
+binding = "AI"

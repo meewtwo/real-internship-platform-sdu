@@ -7,22 +7,32 @@ import { appEventStmt, iso, uniqueStamp } from '../lib/sql';
 import { notifyIf } from '../services/notify';
 import { cvResponse } from './cv';
 import { loadCvBytes } from '../services/cvStore';
+import { almatyToday } from '../services/matching';
 import { rankedApplicants } from './vacancies';
 
 export const applications = new Hono<AppEnv>();
 
-/** Student: my applications with status history. */
+/** Student: my applications with status history and vacancy metadata for filtering. */
 applications.get('/', requireAuth('student'), async (c) => {
   const { rows } = await c.var.db.query(
-    `SELECT a.id, a.status, a.match_percent, a.cover_note, a.created_at, a.updated_at, v.id AS vacancy_id, v.title, v.kind, v.status AS vacancy_status, ep.company_name,
+    `SELECT a.id, a.status, a.match_percent, a.cover_note, a.created_at, a.updated_at,
+            v.id AS vacancy_id, v.title, v.kind, v.industry_key, v.industry_other, v.work_format, v.city_key, v.city_other, v.deadline, v.status AS vacancy_status, ep.company_name,
+            COALESCE((SELECT json_group_array(name) FROM (SELECT s.name AS name FROM vacancy_skills vs JOIN skills s ON s.id = vs.skill_id WHERE vs.vacancy_id = v.id ORDER BY s.name)), '[]') AS required_skills,
             COALESCE((SELECT json_group_array(json_object('status', status, 'at', created_at)) FROM (SELECT status, created_at FROM application_events e WHERE e.application_id = a.id ORDER BY e.id)), '[]') AS events
      FROM applications a JOIN vacancies v ON v.id = a.vacancy_id JOIN employer_profiles ep ON ep.user_id = v.employer_id
      WHERE a.student_id = $1 ORDER BY a.updated_at DESC LIMIT 200`,
     [c.var.auth!.user.id],
   );
+  const today = almatyToday();
   return c.json({ applications: rows.map((r: any) => ({
     id: r.id, status: r.status, matchPercent: r.match_percent, coverNote: r.cover_note, createdAt: r.created_at, updatedAt: r.updated_at,
-    vacancy: { id: r.vacancy_id, title: r.title, kind: r.kind, status: r.vacancy_status, company: r.company_name }, events: r.events,
+    vacancy: {
+      id: r.vacancy_id, title: r.title, kind: r.kind, industry: r.industry_key, industryOther: r.industry_other,
+      workFormat: r.work_format, city: r.city_key, cityOther: r.city_other, deadline: r.deadline,
+      expired: r.deadline !== null && r.deadline < today, status: r.vacancy_status, company: r.company_name,
+      requiredSkills: Array.isArray(r.required_skills) ? r.required_skills : [],
+    },
+    events: r.events,
   })) });
 });
 

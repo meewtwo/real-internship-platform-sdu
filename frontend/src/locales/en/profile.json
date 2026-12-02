@@ -5,7 +5,14 @@
   },
   "employer": {
     "title": "Company profile",
-    "subtitle": "Your company details are shown to students."
+    "subtitle": "Your company details are shown to students.",
+    "logoTitle": "Company logo",
+    "logoHint": "Shown on every vacancy card, the public company page and in the app. JPEG, PNG or WebP up to 300 KB — a square or horizontal logo works best.",
+    "logoUpload": "Upload logo",
+    "logoReplace": "Replace logo",
+    "logoRemove": "Remove logo",
+    "logoSaved": "Logo updated",
+    "logoRemoved": "Logo removed"
   },
   "readonly": {
     "studentId": "Student ID (cannot be changed)",
@@ -18,7 +25,8 @@
     "hint": "Up to 30 skills, 2–40 characters each.",
     "count": "{{n}}/{{max}}",
     "remove": "Remove {{name}}",
-    "suggestions": "Suggestions"
+    "suggestions": "Suggestions",
+    "suggested": "Suggested skills for your interest"
   },
   "interests": {
     "label": "Interests",

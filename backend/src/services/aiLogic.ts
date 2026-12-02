@@ -1,8 +1,8 @@
 /** Pure, testable logic around the AI features: validators for model output, rule-based fallbacks, templates. No I/O. */
 import {
-  CITY_KEYS, INDUSTRY_KEYS, VACANCY_KINDS, WORK_FORMATS, extractExperience, extractSkills, skillKey, validateMinGpa, validateTags, validateTag,
+  CITY_KEYS, INDUSTRY_KEYS, VACANCY_KINDS, WORK_FORMATS, WEIGHTS, extractExperience, extractSkills, skillKey, validateMinGpa, validateTags, validateTag,
   validateVacancyDescription, validateVacancyTitle, validateSalary,
-  type CityKey, type IndustryKey, type MatchResult, type VacancyKind, type WorkFormat,
+  type CityKey, type IndustryKey, type MatchResult, type StudentSignal, type VacancyKind, type VacancySignal, type WorkFormat,
 } from '@sdu/shared';
 import { cleanText, intIn, isObj, pickEnum, strField, strList, type Lang } from './ai';
 
@@ -183,13 +183,240 @@ export function validateRewrite(raw: unknown): { text: string } | null {
   return t && t.length >= 5 ? { text: t } : null;
 }
 
-const EXPL: Record<Lang, { summary: (p: number, got: number, total: number) => string }> = {
-  en: { summary: (p, g, t) => `Match ${p}%. ${t ? `${g} of ${t} required skills are covered.` : 'The vacancy lists no required skills.'}` },
-  ru: { summary: (p, g, t) => `Совпадение ${p}%. ${t ? `Покрыто ${g} из ${t} требуемых навыков.` : 'В вакансии не указаны обязательные навыки.'}` },
-  kk: { summary: (p, g, t) => `Сәйкестік ${p}%. ${t ? `Қажетті ${t} дағдының ${g}-і қамтылған.` : 'Вакансияда міндетті дағдылар көрсетілмеген.'}` },
+export interface CriterionBreakdown {
+  key: 'skills' | 'text' | 'fit' | 'location' | 'gpa';
+  weight: number;
+  score: number;
+  points: number;
+  maxPoints: number;
+  status: 'strong' | 'moderate' | 'weak' | 'penalty' | 'neutral';
+  meta?: Record<string, string | number | boolean | null>;
+}
+
+export interface LearningRecommendation {
+  skill: string;
+  priority: 'high' | 'medium';
+  reasonKind: 'missing_required' | 'partial_skill';
+  via?: string;
+  resourceType: 'course' | 'project' | 'docs' | 'practice';
+}
+
+export interface NoteItem {
+  key: string;
+  params?: Record<string, string | number>;
+}
+
+export interface MatchDetails {
+  percent: number;
+  criteria: CriterionBreakdown[];
+  skills: {
+    matched: string[];
+    partial: { skill: string; via: string; credit: number }[];
+    missing: string[];
+  };
+  learningPlan: LearningRecommendation[];
+  notes: {
+    strengths: NoteItem[];
+    risks: NoteItem[];
+  };
+  gpaPenaltyApplied: boolean;
+  textSource: 'semantic' | 'lexical';
+}
+
+const RESOURCE_BY_SKILL: [RegExp, LearningRecommendation['resourceType']][] = [
+  [/sql|algorithm|data structure|leetcode|python|java|c\+\+|go|rust|typescript|javascript/i, 'practice'],
+  [/docker|kubernetes|aws|gcp|azure|git|linux|ci\/cd|terraform|nginx|redis|postgres|mongodb/i, 'docs'],
+  [/react|vue|angular|node|django|flask|fastapi|spring|next|flutter|swift|kotlin|figma/i, 'project'],
+];
+
+function resourceForSkill(skill: string): LearningRecommendation['resourceType'] {
+  for (const [re, kind] of RESOURCE_BY_SKILL) if (re.test(skill)) return kind;
+  return 'course';
+}
+
+function criterionStatus(score: number): CriterionBreakdown['status'] {
+  return score >= 75 ? 'strong' : score >= 45 ? 'moderate' : 'weak';
+}
+
+/** Deterministic per-criterion breakdown, skill gap lists, learning plan, and employer notes. */
+export function buildMatchDetails(s: StudentSignal, v: VacancySignal, m: MatchResult): MatchDetails {
+  const partialKeys = new Set(m.partialSkills.map((p) => skillKey(p.skill)));
+  const purelyMissing = m.missingSkills.filter((sk) => !partialKeys.has(skillKey(sk)));
+
+  const skillPct = Math.round(m.skill * 100);
+  const textPct = Math.round(m.text * 100);
+  const fitPct = Math.round(m.fit * 100);
+  const locPct = Math.round(m.location * 100);
+
+  const gpaScore = v.minGpa === null
+    ? Math.min(100, Math.round((s.gpa / 4) * 100))
+    : s.gpa >= v.minGpa
+      ? 100
+      : Math.max(0, Math.round((s.gpa / Math.max(0.1, v.minGpa)) * 100));
+
+  const criteria: CriterionBreakdown[] = [
+    {
+      key: 'skills',
+      weight: Math.round(WEIGHTS.skill * 100),
+      score: skillPct,
+      points: Math.round(m.skill * WEIGHTS.skill * 100),
+      maxPoints: Math.round(WEIGHTS.skill * 100),
+      status: criterionStatus(skillPct),
+      meta: { matched: m.matchedSkills.length, partial: m.partialSkills.length, total: m.matchedSkills.length + m.missingSkills.length },
+    },
+    {
+      key: 'text',
+      weight: Math.round(WEIGHTS.text * 100),
+      score: textPct,
+      points: Math.round(m.text * WEIGHTS.text * 100),
+      maxPoints: Math.round(WEIGHTS.text * 100),
+      status: criterionStatus(textPct),
+      meta: { source: m.textSource, hasCvText: s.cvText.trim().length > 20 },
+    },
+    {
+      key: 'fit',
+      weight: Math.round(WEIGHTS.fit * 100),
+      score: fitPct,
+      points: Math.round(m.fit * WEIGHTS.fit * 100),
+      maxPoints: Math.round(WEIGHTS.fit * 100),
+      status: criterionStatus(fitPct),
+      meta: { industry: v.industry, interest: s.interestArea },
+    },
+    {
+      key: 'location',
+      weight: Math.round(WEIGHTS.location * 100),
+      score: locPct,
+      points: Math.round(m.location * WEIGHTS.location * 100),
+      maxPoints: Math.round(WEIGHTS.location * 100),
+      status: criterionStatus(locPct),
+      meta: { workFormat: v.workFormat, relocation: s.relocation },
+    },
+    {
+      key: 'gpa',
+      weight: 0,
+      score: gpaScore,
+      points: m.gpaBelowMin ? -Math.round((1 - 0.75) * 100) : 0,
+      maxPoints: 0,
+      status: m.gpaBelowMin ? 'penalty' : v.minGpa !== null ? 'strong' : 'neutral',
+      meta: { gpa: s.gpa, minGpa: v.minGpa, belowMin: m.gpaBelowMin },
+    },
+  ];
+
+  // Prioritize purely missing required skills first (high), then partial skills to deepen (medium)
+  const learningPlan: LearningRecommendation[] = [
+    ...purelyMissing.slice(0, 6).map((skill) => ({
+      skill,
+      priority: 'high' as const,
+      reasonKind: 'missing_required' as const,
+      resourceType: resourceForSkill(skill),
+    })),
+    ...m.partialSkills.slice(0, 4).map((p) => ({
+      skill: p.skill,
+      priority: 'medium' as const,
+      reasonKind: 'partial_skill' as const,
+      via: p.via,
+      resourceType: resourceForSkill(p.skill),
+    })),
+  ];
+
+  const strengths: NoteItem[] = [];
+  const risks: NoteItem[] = [];
+
+  const totalReq = m.matchedSkills.length + m.missingSkills.length;
+  if (totalReq > 0 && m.matchedSkills.length === totalReq) {
+    strengths.push({ key: 'allSkillsMatched', params: { n: totalReq } });
+  } else if (m.matchedSkills.length > 0) {
+    strengths.push({ key: 'someSkillsMatched', params: { got: m.matchedSkills.length, total: totalReq } });
+  }
+  if (m.partialSkills.length > 0) {
+    strengths.push({ key: 'hasRelatedSkills', params: { n: m.partialSkills.length } });
+  }
+  if (v.minGpa !== null && !m.gpaBelowMin) {
+    strengths.push({ key: 'gpaAboveMin', params: { gpa: s.gpa.toFixed(2), min: v.minGpa.toFixed(2) } });
+  } else if (s.gpa >= 3.5) {
+    strengths.push({ key: 'gpaHigh', params: { gpa: s.gpa.toFixed(2) } });
+  }
+  if (s.experienceYears >= 1) {
+    strengths.push({ key: 'hasExperience', params: { n: s.experienceYears } });
+  }
+  if (locPct === 100) {
+    strengths.push({ key: v.workFormat === 'remote' ? 'remoteFormat' : 'locationMatch' });
+  }
+  if (fitPct >= 80) {
+    strengths.push({ key: 'industryAligned' });
+  }
+
+  if (purelyMissing.length > 0) {
+    risks.push({ key: 'missingCoreSkills', params: { n: purelyMissing.length } });
+  }
+  if (m.gpaBelowMin && v.minGpa !== null) {
+    risks.push({ key: 'gpaBelowMin', params: { gpa: s.gpa.toFixed(2), min: v.minGpa.toFixed(2) } });
+  }
+  if (locPct < 50 && v.workFormat !== 'remote') {
+    risks.push({ key: 'locationMismatch' });
+  }
+  if (s.cvText.trim().length < 20) {
+    risks.push({ key: 'incompleteProfile' });
+  }
+  if (s.experienceYears === 0) {
+    risks.push({ key: 'noExperience' });
+  }
+
+  return {
+    percent: m.percent,
+    criteria,
+    skills: {
+      matched: m.matchedSkills,
+      partial: m.partialSkills,
+      missing: purelyMissing,
+    },
+    learningPlan,
+    notes: { strengths, risks },
+    gpaPenaltyApplied: m.gpaBelowMin,
+    textSource: m.textSource,
+  };
+}
+
+const EXPL: Record<Lang, {
+  summary: (p: number, got: number, total: number, skillPct: number, textPct: number, gpaPenalty: boolean) => string;
+  gapHint: (s: string) => string;
+  nextStudy: (s: string) => string;
+  nextVerify: string;
+}> = {
+  en: {
+    summary: (p, g, t, sp, tp, pen) =>
+      `Match ${p}% (skills ${sp}%, profile text ${tp}%). ${t ? `${g} of ${t} required skills are directly matched.` : 'No required skills specified.'}${pen ? ' A GPA penalty was applied because the GPA is below the vacancy minimum.' : ''}`,
+    gapHint: (s) => `Missing required skill: ${s}`,
+    nextStudy: (s) => `Focus interview or study plan on ${s}`,
+    nextVerify: 'Verify practical depth of matched skills with a short project walkthrough.',
+  },
+  ru: {
+    summary: (p, g, t, sp, tp, pen) =>
+      `Совпадение ${p}% (навыки ${sp}%, текст профиля ${tp}%). ${t ? `Напрямую совпадает ${g} из ${t} требуемых навыков.` : 'Обязательные навыки не указаны.'}${pen ? ' Применён штраф по GPA, так как средний балл ниже минимума вакансии.' : ''}`,
+    gapHint: (s) => `Не хватает обязательного навыка: ${s}`,
+    nextStudy: (s) => `Проверить на интервью или изучить: ${s}`,
+    nextVerify: 'Уточните практический опыт по совпавшим навыкам на примере реального проекта.',
+  },
+  kk: {
+    summary: (p, g, t, sp, tp, pen) =>
+      `Сәйкестік ${p}% (дағдылар ${sp}%, профиль мәтіні ${tp}%). ${t ? `Қажетті ${t} дағдының ${g}-і тікелей сәйкес келеді.` : 'Міндетті дағдылар көрсетілмеген.'}${pen ? ' GPA вакансия талабынан төмен болғандықтан айыппұл қолданылды.' : ''}`,
+    gapHint: (s) => `Жетіспейтін міндетті дағды: ${s}`,
+    nextStudy: (s) => `Сұхбатта тексеру немесе меңгеру: ${s}`,
+    nextVerify: 'Сәйкес келетін дағдылардың тәжірибелік деңгейін нақты жоба мысалында тексеріңіз.',
+  },
 };
+
 /** Deterministic explanation straight from the scorer, used when AI is unavailable. */
 export function templateExplanation(lang: Lang, m: MatchResult): Explanation {
   const total = m.matchedSkills.length + m.missingSkills.length;
-  return { summary: EXPL[lang].summary(m.percent, m.matchedSkills.length, total), strengths: m.matchedSkills.slice(0, 4), gaps: m.missingSkills.slice(0, 4), nextSteps: [] };
+  const tpl = EXPL[lang];
+  const nextSteps = m.missingSkills.length > 0
+    ? m.missingSkills.slice(0, 3).map((s) => tpl.nextStudy(s))
+    : [tpl.nextVerify];
+  return {
+    summary: tpl.summary(m.percent, m.matchedSkills.length, total, Math.round(m.skill * 100), Math.round(m.text * 100), m.gpaBelowMin),
+    strengths: m.matchedSkills.slice(0, 4),
+    gaps: m.missingSkills.slice(0, 4).map((s) => tpl.gapHint(s)),
+    nextSteps,
+  };
 }

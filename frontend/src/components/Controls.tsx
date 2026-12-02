@@ -233,7 +233,7 @@ export function PasswordChecklist({ password, ctx, compact }: { password: string
   const ctxKey = `${ctx.studentId ?? ''}|${ctx.name ?? ''}|${ctx.surname ?? ''}|${ctx.email ?? ''}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const { checks, score } = useMemo(() => ({ checks: passwordChecks(password, ctx), score: passwordStrength(password, ctx) }), [password, ctxKey]);
-  const color = ['bg-slate-300', 'bg-danger', 'bg-amber-500', 'bg-lime-500', 'bg-ok'][score];
+  const color = ['bg-slate-300', 'bg-danger', 'bg-amber-500', 'bg-ok/60', 'bg-ok'][score];
   return (
     <div aria-label={t('auth:password.checklist')} role="group" className="min-w-0">
       <div className="mb-1 flex items-center gap-2">
@@ -294,7 +294,7 @@ export function TermsModal({ open, onClose }: { open: boolean; onClose: () => vo
         <p className="mb-2 text-sm text-ink">{t('auth:terms.body1')}</p>
         <p className="mb-2 text-sm text-ink">{t('auth:terms.body2')}</p>
         <p className="mb-4 text-sm text-ink">{t('auth:terms.body3')}</p>
-        <button ref={ref} type="button" onClick={onClose} className="h-10 w-full rounded-lg bg-navy hover:bg-navy-deep btn-press text-sm font-bold text-white">{t('auth:terms.accept')}</button>
+        <button ref={ref} type="button" onClick={onClose} className="h-10 w-full rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press text-sm font-bold text-white">{t('auth:terms.accept')}</button>
       </div>
     </div>
   );

@@ -78,7 +78,7 @@ export function LoginForm({ role, onLoggedIn, onNeedVerify }: { role: PublicRole
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 accent-navy" />{t('auth:login.remember')}
       </label>
       <button type="submit" disabled={!canSubmit} aria-disabled={!canSubmit}
-        className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-navy hover:bg-navy-deep btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
         {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />{t('auth:login.submitting')}</> : t('auth:login.submit')}
       </button>
       {role === 'employer' && <p className="mt-2 text-center text-[11px] text-muted">{t('auth:login.adminHint')}</p>}

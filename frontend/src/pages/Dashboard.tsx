@@ -4,15 +4,12 @@ import { Link } from 'react-router-dom';
 import type { MatchResult } from '@sdu/shared';
 import { CompanyStatusBanner } from '../components/CompanyStatusBanner';
 import { MatchBadge, StatusBadge, btnPrimary } from '../components/ui';
-import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fmtDate } from '../lib/format';
 import { useCountUp } from '../lib/useMotion';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useApi } from '../lib/useApi';
 import { useSalary } from '../lib/useSalary';
-import { useToast } from '../components/Toast';
-import { apiErrText } from '../lib/errors';
 import type { Applicant } from './app/Applicants';
 import type { VacancyDto } from './app/VacancyCard';
 
@@ -20,16 +17,16 @@ import type { VacancyDto } from './app/VacancyCard';
 function Tile({ n, label, hint, i = 0 }: { n: number | string; label: string; hint?: string; i?: number }) {
   const v = useCountUp(typeof n === 'number' ? n : 0, 800);
   return (
-    <div className="fade-up rounded-xl border border-line bg-white px-4 py-3.5" style={{ ['--i' as string]: i }}>
-      <p className="text-[28px] font-extrabold leading-none tabular-nums text-navy">{typeof n === 'number' ? v : n}{hint && <span className="ml-1.5 text-[12px] font-semibold text-muted">{hint}</span>}</p>
-      <p className="mt-1.5 text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</p>
+    <div className="fade-up rounded-[22px] border border-line bg-white px-4 py-5 shadow-soft sm:px-5" style={{ ['--i' as string]: i }}>
+      <p className="text-[30px] font-extrabold leading-none tabular-nums tracking-[-0.035em] text-navy">{typeof n === 'number' ? v : n}{hint && <span className="ml-1.5 text-[11px] font-semibold tracking-normal text-muted">{hint}</span>}</p>
+      <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">{label}</p>
     </div>
   );
 }
 const Panel = ({ title, action, children, className = '' }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) => (
-  <section className={`rounded-xl border border-line bg-white ${className}`}>
-    <header className="flex items-center justify-between border-b border-line px-4 py-3"><h2 className="text-[15px] font-bold text-navy">{title}</h2>{action}</header>
-    <div className="p-4">{children}</div>
+  <section className={`rounded-[24px] border border-line bg-white shadow-soft ${className}`}>
+    <header className="flex items-center justify-between border-b border-line px-5 py-4"><h2 className="text-[15px] font-extrabold tracking-[-0.015em] text-navy">{title}</h2>{action}</header>
+    <div className="p-5">{children}</div>
   </section>
 );
 const More = ({ to, label }: { to: string; label: string }) => <Link to={to} className="flex items-center gap-1 text-[13px] font-bold text-brand hover:underline">{label}<ArrowRight size={13} aria-hidden /></Link>;
@@ -37,19 +34,21 @@ const More = ({ to, label }: { to: string; label: string }) => <Link to={to} cla
 function Header({ name, sub, role, right }: { name: string; sub: string; role: string; right?: React.ReactNode }) {
   const { t } = useTranslation();
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-      <div><p className="fade-up text-[12px] font-bold uppercase tracking-[0.16em] text-orange-dark">{role}</p>
-        <h1 className="fade-up font-display mt-1 text-[34px] font-bold leading-tight text-navy sm:text-[42px]" style={{ ['--i' as string]: 1 }}>{t('app:dash.hello', { name })}</h1>
-        <p className="fade-up mt-1 text-[14.5px] text-muted" style={{ ['--i' as string]: 2 }}>{sub}</p></div>
-      {right}
+    <div className="relative mb-6 flex flex-wrap items-center justify-between gap-5 overflow-hidden rounded-[28px] bg-navy-deep p-6 text-white shadow-float sm:p-8">
+      <div className="hero-grid pointer-events-none absolute inset-0" aria-hidden />
+      <div className="pointer-events-none absolute -right-20 -top-32 size-72 rounded-full bg-brand/35 blur-3xl" aria-hidden />
+      <div className="relative"><p className="fade-up text-[11px] font-bold uppercase tracking-[0.16em] text-[#ffab85]">{role}</p>
+        <h1 className="fade-up mt-1 text-[26px] font-extrabold leading-tight tracking-[-0.025em] sm:text-[32px]" style={{ ['--i' as string]: 1 }}>{t('app:dash.hello', { name })}</h1>
+        <p className="fade-up mt-2 text-[14px] text-white/60" style={{ ['--i' as string]: 2 }}>{sub}</p></div>
+      {right && <div className="relative">{right}</div>}
     </div>
   );
 }
 
-function StudentDashboard({ name }: { name: string }) {
+function StudentDashboard({ name, profileSkills = [] }: { name: string; profileSkills?: string[] }) {
   const { t } = useTranslation();
   const salaryOf = useSalary();
-  const prof = useApi<{ profile: { skills: string[] } }>('/api/profile');
+  // Profile data is supplied by the page wrapper to avoid a duplicate request.
   const docs = useApi<{ docs: unknown[] }>('/api/resume-docs');
   const cv = useApi<{ cv: unknown }>('/api/cv');
   const apps = useApi<{ applications: { id: string; status: string; matchPercent: number; createdAt: string; vacancy: { id: string; title: string; company: string } }[] }>('/api/applications');
@@ -57,12 +56,13 @@ function StudentDashboard({ name }: { name: string }) {
   const rec = useApi<{ recommendations: (VacancyDto & { match: MatchResult })[] }>('/api/recommendations');
   const notes = useApi<{ unread: number; items: { id: string; kind: string; params: Record<string, unknown>; link: string | null; read: boolean; createdAt: string }[] }>('/api/notifications');
   const steps = [
-    { done: (prof.data?.profile.skills.length ?? 0) >= 3, label: t('app:dash.stepSkills'), to: '/profile' },
+    { done: profileSkills.length >= 3, label: t('app:dash.stepSkills'), to: '/profile' },
     { done: (docs.data?.docs.length ?? 0) > 0, label: t('app:dash.stepResume'), to: '/resume/builder' },
     { done: !!cv.data?.cv, label: t('app:dash.stepCv'), to: '/cv' },
     { done: (apps.data?.applications.length ?? 0) > 0, label: t('app:dash.stepApply'), to: '/vacancies' },
   ];
-  const pct = Math.round(25 + (steps.filter((s) => s.done).length / steps.length) * 75);
+  const doneSteps = steps.filter((s) => s.done).length;
+  const pct = Math.round((doneSteps / steps.length) * 100);
   const list = apps.data?.applications ?? [];
   const best = Math.max(0, ...(rec.data?.recommendations.map((r) => r.match.percent) ?? [0]));
   const note = (n: { kind: string; params: Record<string, unknown> }) => { const p = { ...n.params } as Record<string, unknown>; if (typeof p.status === 'string') p.status = t(`options:appStatuses.${p.status}`); return t(`app:notif.${n.kind}`, p); };
@@ -144,23 +144,14 @@ function EmployerDashboard({ name }: { name: string }) {
 
 function AdminDashboard({ name }: { name: string }) {
   const { t } = useTranslation();
-  const toast = useToast();
-  const an = useApi<{ users: { students: number; employersActive: number; employersPending: number }; vacancies: { published: number }; applications: { total: number } }>('/api/admin/analytics');
-  const pend = useApi<{ employers: { id: string; companyName: string; email: string; bin: string }[] }>('/api/admin/employers?status=pending');
-  const decide = async (id: string, kind: 'approve' | 'reject') => { try { await api('POST', `/api/admin/employers/${id}/${kind}`); toast(t(kind === 'approve' ? 'app:approvals.approved' : 'app:approvals.rejected')); await pend.reload(); await an.reload(); } catch (e) { toast(apiErrText(t, e), 'error'); } };
+  const an = useApi<{ users: { students: number; employersActive: number }; vacancies: { published: number }; applications: { total: number } }>('/api/admin/analytics');
   return (
     <>
       <Header name={name} role={t('dashboard.roleAdmin')} sub={t('app:dash.adminSub')} right={<Link to="/analytics" className={btnPrimary}>{t('nav.analytics')}<ArrowRight size={16} aria-hidden /></Link>} />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile i={0} n={an.data?.users.students ?? 0} label={t('app:an.students')} /><Tile i={1} n={an.data?.users.employersActive ?? 0} label={t('app:an.employers')} />
         <Tile i={2} n={an.data?.vacancies.published ?? 0} label={t('app:an.published')} /><Tile i={3} n={an.data?.applications.total ?? 0} label={t('app:an.applications')} />
       </div>
-      <Panel title={t('app:dash.pendingEmployers')} action={<More to="/admin/companies" label={t('app:dash.seeAll')} />}>
-        {!pend.data ? <div className="skeleton h-20" /> : pend.data.employers.length === 0 ? <p className="text-[14px] text-muted">{t('app:dash.nothingPending')}</p> : (
-          <ul className="divide-y divide-line">{pend.data.employers.slice(0, 5).map((e) => (
-            <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate font-bold text-navy">{e.companyName}</p><p className="text-[12.5px] text-muted">{t('app:approvals.bin', { bin: e.bin })} · {e.email}</p></div>
-              <div className="flex gap-2"><button type="button" className={btnPrimary + ' !h-9 !px-3 !text-[13px]'} onClick={() => void decide(e.id, 'approve')}>{t('app:approvals.approve')}</button><button type="button" className="btn-press h-9 rounded-lg border border-line px-3 text-[13px] font-bold text-danger-text hover:bg-danger/5" onClick={() => void decide(e.id, 'reject')}>{t('app:approvals.reject')}</button></div></li>))}</ul>)}
-      </Panel>
     </>
   );
 }
@@ -168,8 +159,8 @@ function AdminDashboard({ name }: { name: string }) {
 export function Dashboard() {
   const { user } = useAuth();
   usePageTitle('titles.dashboard');
-  const prof = useApi<{ profile: { name?: string; contactName?: string } | null }>('/api/profile');
+  const prof = useApi<{ profile: { name?: string; contactName?: string; skills?: string[] } | null }>('/api/profile');
   if (!user) return null;
   const name = prof.data?.profile?.name ?? prof.data?.profile?.contactName ?? user.email.split('@')[0];
-  return user.role === 'student' ? <StudentDashboard name={name} /> : user.role === 'employer' ? <EmployerDashboard name={name} /> : <AdminDashboard name={name} />;
+  return user.role === 'student' ? <StudentDashboard name={name} profileSkills={prof.data?.profile?.skills} /> : user.role === 'employer' ? <EmployerDashboard name={name} /> : <AdminDashboard name={name} />;
 }

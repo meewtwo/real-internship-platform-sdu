@@ -34,21 +34,33 @@ const COMPANY_COLS = `u.id, u.email, u.phone, u.status, u.created_at AS "created
   (SELECT count(*) FROM vacancies v WHERE v.employer_id = u.id) AS "vacancyCount",
   (SELECT count(*) FROM vacancies v WHERE v.employer_id = u.id AND v.status = 'published') AS "publishedCount"`;
 
-/** Companies by review status (?status=pending|approved|rejected, default pending) + per-status counts for the tabs. */
+/** Per-status company counts (+ all) for the Companies tabs and the admin nav badge. */
+async function reviewCounts(c: Ctx) {
+  const r = (await c.var.db.query<{ all_n: number; pending: number; approved: number; rejected: number }>(
+    `SELECT count(*) AS all_n, count(*) FILTER (WHERE ep.review_status = 'pending') AS pending, count(*) FILTER (WHERE ep.review_status = 'approved') AS approved,
+            count(*) FILTER (WHERE ep.review_status = 'rejected') AS rejected FROM users u JOIN employer_profiles ep ON ep.user_id = u.id WHERE ${VERIFIED}`)).rows[0];
+  return { all: Number(r.all_n), pending: Number(r.pending), approved: Number(r.approved), rejected: Number(r.rejected) };
+}
+
+/**
+ * Companies by review status (?status=all|pending|approved|rejected, default pending) + per-status counts for the tabs.
+ * "all" lists every verified company, newest registration first.
+ */
 admin.get('/employers', async (c) => {
-  const status = (c.req.query('status') ?? 'pending') as ReviewStatus;
-  if (!REVIEW_STATUSES.includes(status)) return apiError(c, 400, 'VALIDATION_FAILED', { fields: { status: 'VALIDATION_FAILED' } });
+  const status = (c.req.query('status') ?? 'pending') as ReviewStatus | 'all';
+  if (status !== 'all' && !REVIEW_STATUSES.includes(status)) return apiError(c, 400, 'VALIDATION_FAILED', { fields: { status: 'VALIDATION_FAILED' } });
+  const order = status === 'all' ? 'u.created_at DESC, u.id DESC' : status === 'pending' ? 'u.created_at' : 'ep.reviewed_at DESC';
   const { rows } = await c.var.db.query(
     `SELECT ${COMPANY_COLS}
      FROM users u JOIN employer_profiles ep ON ep.user_id = u.id LEFT JOIN users rv ON rv.id = ep.reviewed_by
-     WHERE ${VERIFIED} AND ep.review_status = $1 ORDER BY ${status === 'pending' ? 'u.created_at' : 'ep.reviewed_at DESC'} LIMIT 200`,
-    [status],
+     WHERE ${VERIFIED} ${status === 'all' ? '' : 'AND ep.review_status = $1'} ORDER BY ${order} LIMIT ${status === 'all' ? 500 : 200}`,
+    status === 'all' ? [] : [status],
   );
-  const counts = (await c.var.db.query<{ pending: number; approved: number; rejected: number }>(
-    `SELECT count(*) FILTER (WHERE ep.review_status = 'pending') AS pending, count(*) FILTER (WHERE ep.review_status = 'approved') AS approved,
-            count(*) FILTER (WHERE ep.review_status = 'rejected') AS rejected FROM users u JOIN employer_profiles ep ON ep.user_id = u.id WHERE ${VERIFIED}`)).rows[0];
-  return c.json({ employers: rows, counts });
+  return c.json({ employers: rows, counts: await reviewCounts(c) });
 });
+
+/** Just the counts (cheap): polled by the admin header for the pending badge on "Companies". Registered before /employers/:id. */
+admin.get('/employers/counts', async (c) => c.json({ counts: await reviewCounts(c) }));
 
 export const ADMIN_VACANCY_STATUSES = ['draft', 'published', 'closed', 'expired'] as const;
 const VACANCY_PAGE = 20;
@@ -89,8 +101,11 @@ admin.get('/employers/:id', async (c) => {
 });
 
 /**
- * Approve (from pending or rejected) or reject (from pending, optional reason). Rejecting keeps the account signed-in-able (status 'pending')
- * so the employer sees the reason; approving activates it, which is what unlocks publishing. All writes commit atomically, tied to one stamp.
+ * Approve (from pending or rejected) or reject (from pending or approved, optional reason). Rejecting keeps the account signed-in-able (status
+ * 'pending') so the employer sees the reason; approving activates it, which is what unlocks publishing. All writes commit atomically, tied to one stamp.
+ * Rejecting an APPROVED company moves the account back to 'pending' (so "active employers" = approved companies) and, because student visibility
+ * requires review_status = 'approved' (STUDENT_VISIBLE), its published vacancies disappear for students at once. Their status stays 'published'
+ * in the database (nothing is unpublished or deleted), so approving the company again brings them back unchanged.
  */
 async function review(c: Ctx, to: 'approved' | 'rejected') {
   const id = c.req.param('id') ?? '';
@@ -115,8 +130,9 @@ async function review(c: Ctx, to: 'approved' | 'rejected') {
     ? `UPDATE users SET status = 'active', updated_at = $2 WHERE id = $1 AND role = 'employer'
          AND ((status = 'pending' AND EXISTS (SELECT 1 FROM employer_profiles WHERE user_id = $1 AND review_status IN ('pending', 'rejected')))
            OR (status = 'blocked' AND EXISTS (SELECT 1 FROM employer_profiles WHERE user_id = $1 AND review_status = 'rejected'))) RETURNING id`
-    : `UPDATE users SET updated_at = $2 WHERE id = $1 AND role = 'employer' AND status = 'pending'
-         AND EXISTS (SELECT 1 FROM employer_profiles WHERE user_id = $1 AND review_status = 'pending') RETURNING id`;
+    : `UPDATE users SET status = 'pending', updated_at = $2 WHERE id = $1 AND role = 'employer'
+         AND ((status = 'pending' AND EXISTS (SELECT 1 FROM employer_profiles WHERE user_id = $1 AND review_status = 'pending'))
+           OR (status = 'active' AND EXISTS (SELECT 1 FROM employer_profiles WHERE user_id = $1 AND review_status = 'approved'))) RETURNING id`;
   const rs = await c.var.db.batch([
     { sql: claim, params: [id, stamp] },
     { sql: `UPDATE employer_profiles SET review_status = $2, rejection_reason = $3, reviewed_by = $4, reviewed_at = $5 WHERE user_id = $1 AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND updated_at = $6)`,

@@ -4,7 +4,7 @@ import { requireAuth } from '../lib/guard';
 import { apiError, readJson, UUID_RE, type AppEnv, type Ctx } from '../lib/http';
 import { aiAvailable, aiJson, AiError, fence, redactPii, SYSTEM_RULES, type Lang } from '../services/ai';
 import {
-  heuristicCvAnalysis, heuristicVacancy, matchFacts, missingDraftFields, NAME_TOKEN, sanitizeVacancyDraft, templateExplanation, templateLetter, templateQuestions,
+  buildMatchDetails, heuristicCvAnalysis, heuristicVacancy, matchFacts, missingDraftFields, NAME_TOKEN, sanitizeVacancyDraft, templateExplanation, templateLetter, templateQuestions,
   validateCvAnalysis, validateExplanation, validateFeedback, validateLetter, validateQuestions, withName, type VacancyDraft,
 } from '../services/aiLogic';
 import { audit, auditStmt } from '../services/audit';
@@ -133,7 +133,9 @@ ai.get('/match-explain/:vacancyId', requireAuth('student'), async (c) => {
   const v = await publishedVacancy(c, c.req.param('vacancyId'));
   const s = await loadStudentSignal(c.var.db, c.var.auth!.user.id);
   if (!v || !s) return apiError(c, 404, 'NOT_FOUND');
-  const m = matchScore(s, vacancySignal(v));
+  const vs = vacancySignal(v);
+  const m = matchScore(s, vs);
+  const details = buildMatchDetails(s, vs, m);
   const lang = langOf(c, c.req.query('language'));
   const r = await tryAi(c, {
     feature: 'match.explain.student', userId: c.var.auth!.user.id, maxTokens: 700, system: SYSTEM_RULES(lang),
@@ -141,7 +143,7 @@ ai.get('/match-explain/:vacancyId', requireAuth('student'), async (c) => {
       `Use ONLY these facts.\n${fence('FACTS', JSON.stringify({ vacancy: vacancyFacts(v), match: matchFacts(m), student: { major: s.majorKey, gpa: s.gpa, experienceYears: s.experienceYears, skills: [...s.skills, ...s.cvSkills] } }))}`,
     validate: validateExplanation,
   });
-  return c.json({ match: m, explanation: r.data ?? templateExplanation(lang, m), source: (r.data ? 'ai' : 'rules') as Source, cached: r.cached, notice: r.notice });
+  return c.json({ match: m, details, explanation: r.data ?? templateExplanation(lang, m), source: (r.data ? 'ai' : 'rules') as Source, cached: r.cached, notice: r.notice });
 });
 
 ai.get('/candidate-explain/:applicationId', requireAuth('employer'), async (c) => {
@@ -153,7 +155,9 @@ ai.get('/candidate-explain/:applicationId', requireAuth('employer'), async (c) =
   const v = (await c.var.db.query<VacancyRow>(`${VACANCY_SELECT} WHERE v.id = $1`, [a.vacancy_id])).rows[0];
   const s = await loadStudentSignal(c.var.db, a.student_id);
   if (!v || !s) return apiError(c, 404, 'NOT_FOUND');
-  const m = matchScore(s, vacancySignal(v));
+  const vs = vacancySignal(v);
+  const m = matchScore(s, vs);
+  const details = buildMatchDetails(s, vs, m);
   const lang = langOf(c, c.req.query('language'));
   const r = await tryAi(c, {
     feature: 'match.explain.employer', userId: c.var.auth!.user.id, maxTokens: 700, system: SYSTEM_RULES(lang),
@@ -161,7 +165,7 @@ ai.get('/candidate-explain/:applicationId', requireAuth('employer'), async (c) =
       `Use ONLY these facts; do not infer age, gender, ethnicity or nationality.\n${fence('FACTS', JSON.stringify({ vacancy: vacancyFacts(v), match: matchFacts(m), candidate: { major: s.majorKey, gpa: s.gpa, experienceYears: s.experienceYears, skills: [...s.skills, ...s.cvSkills] } }))}`,
     validate: validateExplanation,
   });
-  return c.json({ match: m, explanation: r.data ?? templateExplanation(lang, m), source: (r.data ? 'ai' : 'rules') as Source, cached: r.cached, notice: r.notice });
+  return c.json({ match: m, details, explanation: r.data ?? templateExplanation(lang, m), source: (r.data ? 'ai' : 'rules') as Source, cached: r.cached, notice: r.notice });
 });
 
 // ───────────────────────── student: cover letter ─────────────────────────

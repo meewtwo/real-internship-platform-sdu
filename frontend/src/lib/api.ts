@@ -16,16 +16,21 @@ async function csrf(force = false): Promise<string> {
   return csrfToken;
 }
 
-/** Raw image upload (PUT /api/avatar) with the same CSRF handling; resolves to the new `updatedAt`. */
-export async function uploadAvatar(blob: Blob, retried = false): Promise<string> {
+/** Raw image upload with CSRF handling; returns the JSON body. Used by avatars and company logos. */
+export async function uploadBlob(path: string, blob: Blob, retried = false): Promise<Record<string, unknown>> {
   let res: Response;
-  try { res = await fetch('/api/avatar', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': blob.type, 'x-csrf-token': await csrf() }, body: blob }); } catch { throw new ApiError(0, 'NETWORK_ERROR'); }
+  try { res = await fetch(path, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': blob.type, 'x-csrf-token': await csrf() }, body: blob }); } catch { throw new ApiError(0, 'NETWORK_ERROR'); }
   let data: unknown = null;
   try { data = await res.json(); } catch { /* empty */ }
-  if (res.ok) return (data as { updatedAt: string }).updatedAt;
+  if (res.ok) return data as Record<string, unknown>;
   const e = (data as ApiErrorBody | null)?.error;
-  if (e?.code === 'CSRF_INVALID' && !retried) { await csrf(true); return uploadAvatar(blob, true); }
+  if (e?.code === 'CSRF_INVALID' && !retried) { await csrf(true); return uploadBlob(path, blob, true); }
   throw new ApiError(res.status, e?.code ?? 'SERVER_ERROR', e?.fields ?? {}, e?.retryAfter);
+}
+
+/** Raw image upload (PUT /api/avatar); resolves to the new `updatedAt`. */
+export async function uploadAvatar(blob: Blob): Promise<string> {
+  return (await uploadBlob('/api/avatar', blob)).updatedAt as string;
 }
 
 /** JSON API client with CSRF double-submit handling. Throws ApiError with machine-readable codes. */

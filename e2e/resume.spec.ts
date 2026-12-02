@@ -64,8 +64,8 @@ test('résumé builder: create → edit with autosave → validation → templat
   // history: restore creates a new version
   await p.getByRole('tab', { name: 'History' }).click();
   await expect(p.getByText('Current')).toBeVisible();
-  p.once('dialog', (d) => void d.accept());
   await p.getByRole('button', { name: 'Restore' }).last().click();
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
   await expect(p.getByText('Version restored')).toBeVisible();
 
   // share: public page is reachable without login, hides contact details, and is noindex

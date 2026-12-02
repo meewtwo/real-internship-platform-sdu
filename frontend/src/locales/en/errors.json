@@ -141,5 +141,7 @@
   "REJECTION_REASON_TOO_LONG": "Reason is too long (max 500 characters)",
   "OTHER_TEXT_INVALID": "Use 2–100 characters",
   "VACANCY_NOT_DRAFT": "Only a draft can be published",
-  "EMPLOYER_ALREADY_APPROVED": "Your company is approved — publish the vacancy directly"
+  "EMPLOYER_ALREADY_APPROVED": "Your company is approved — publish the vacancy directly",
+  "LOGO_TYPE_INVALID": "Use a JPEG, PNG or WebP image",
+  "LOGO_TOO_LARGE": "The logo is too large (max 300 KB)"
 }

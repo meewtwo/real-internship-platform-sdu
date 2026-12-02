@@ -1,11 +1,12 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, History, Loader2, Plus, Printer, RefreshCw, Save, Share2, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, History, Loader2, PenLine, Plus, Printer, RefreshCw, Save, Share2, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { RESUME_LANGS, RESUME_TEMPLATES, emptyResumeDoc, validateResumeDoc, type ResumeDoc, type ResumeLang, type ResumeTemplate, type ReviewItem, type ReviewStrength } from '@sdu/shared';
 import { AiGate } from '../../components/AiGate';
 import { ResumePreview } from '../../components/ResumePreview';
 import { Card, LoadState, MatchBadge, btnGhost, btnPrimary } from '../../components/ui';
+import { useConfirm } from '../../components/Confirm';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { apiErrText, errText } from '../../lib/errors';
@@ -51,6 +52,8 @@ export function ResumeEditor() {
   const { id } = useParams();
   usePageTitle('nav.builder');
   const toast = useToast();
+  const confirm = useConfirm();
+  const navigate = useNavigate();
   const { data: loaded, error, loading, reload } = useApi<{ doc: DocDto }>(`/api/resume-docs/${id}`);
   const { data: consent } = useApi<{ consent: boolean; available: boolean }>('/api/ai/consent');
   const ai = !!consent?.consent && consent.available;
@@ -156,9 +159,15 @@ export function ResumeEditor() {
   const invalidPaths = Object.keys(errs);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <div className="no-print">
-        <Link to="/resume/builder" onClick={(ev) => { if (rev.current > savedRev.current && invalid && !window.confirm(t('app:builder.leaveInvalid'))) ev.preventDefault(); }} className="mb-3 inline-flex items-center gap-1 text-[13px] font-bold text-brand hover:underline"><ArrowLeft size={14} aria-hidden />{t('app:builder.back')}</Link>
+        <Link to="/resume/builder" onClick={(ev) => {
+          if (rev.current > savedRev.current && invalid) {
+            ev.preventDefault();
+            void confirm({ message: t('app:builder.leaveInvalid'), confirmLabel: t('app:builder.leave'), danger: true })
+              .then((ok) => { if (ok) navigate('/resume/builder'); });
+          }
+        }} className="mb-3 inline-flex items-center gap-1 text-[13px] font-bold text-brand hover:underline"><ArrowLeft size={14} aria-hidden />{t('app:builder.back')}</Link>
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <label className="block min-w-[200px] flex-1 text-[12px] font-bold text-navy">{t('app:builder.name')}<input value={meta.title} maxLength={80} aria-invalid={!!metaErr} onChange={(ev) => editMeta({ title: ev.target.value })} className={`${inp} mt-0.5 !h-10 text-[16px] font-extrabold`} /></label>
           <label className="block text-[12px] font-bold text-navy">{t('app:builder.template.label')}
@@ -223,7 +232,7 @@ export function ResumeEditor() {
                     </div>
                     {ai && b.trim().length >= 5 && (
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        {busyAi === `${i}.${j}` ? <Loader2 size={14} className="animate-spin text-brand" aria-hidden /> : <Sparkles size={13} className="text-brand" aria-hidden />}
+                        {busyAi === `${i}.${j}` ? <Loader2 size={14} className="animate-spin text-brand" aria-hidden /> : <PenLine size={13} className="text-brand" aria-hidden />}
                         {(['stronger', 'shorter', 'quantify'] as const).map((m) => <button key={m} type="button" disabled={!!busyAi} onClick={() => void rewrite(i, j, m)} className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[12px] font-bold text-brand-dark hover:bg-brand/20 disabled:opacity-50">{t(`app:builder.ai.${m}`)}</button>)}
                         {undo && undo.ei === i && undo.bi === j && <button type="button" onClick={() => { edit((d) => { d.experience[i].bullets[j] = undo.prev; }); setUndo(null); }} className="text-[12px] font-bold text-brand underline">{t('app:builder.ai.undo')}</button>}
                       </div>
@@ -354,7 +363,7 @@ function TailorPanel({ id, lang, onSummary }: { id: string; lang: ResumeLang; on
         <p className="mb-2 text-[13px] text-muted">{t('app:builder.tailor.hint')}</p>
         <label className="block text-[12px] font-bold text-navy">{t('app:ai.vacancy')}
           <select value={vid} onChange={(e) => setVid(e.target.value)} className={`${inp} mt-0.5 font-normal`}><option value="">{t('app:ai.pick')}</option>{data?.items.map((v) => <option key={v.id} value={v.id}>{v.title} — {v.company.name}</option>)}</select></label>
-        <button type="button" disabled={!vid || busy} onClick={() => void run()} className={`${btnPrimary} mt-2`}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Wand2 size={15} aria-hidden />}{t('app:builder.tailor.run')}</button>
+        <button type="button" disabled={!vid || busy} onClick={() => void run()} className={`${btnPrimary} mt-2`}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <PenLine size={15} aria-hidden />}{t('app:builder.tailor.run')}</button>
         {err && <p role="alert" className="mt-2 text-[13px] font-semibold text-danger-text">{err}</p>}
         {res && (
           <div className="mt-3 space-y-2 text-[13px]">
@@ -372,11 +381,12 @@ function TailorPanel({ id, lang, onSummary }: { id: string; lang: ResumeLang; on
 
 function HistoryPanel({ id, version, baseVersion, onRestored }: { id: string; version: number; baseVersion: number; onRestored: (d: DocDto) => void }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const { data, reload } = useApi<{ versions: { version: number; createdAt: string }[]; current: number }>(`/api/resume-docs/${id}/versions`);
   const [err, setErr] = useState('');
   useEffect(() => { void reload(); }, [version, reload]);
   const restore = async (v: number) => {
-    if (!window.confirm(t('app:builder.history.confirm', { n: v }))) return;
+    if (!(await confirm({ message: t('app:builder.history.confirm', { n: v }), confirmLabel: t('app:builder.history.restore') }))) return;
     try { const r = await api<{ doc: DocDto }>('POST', `/api/resume-docs/${id}/restore`, { version: v, baseVersion }); onRestored(r.doc); } catch (e) { setErr(apiErrText(t, e)); }
   };
   return (

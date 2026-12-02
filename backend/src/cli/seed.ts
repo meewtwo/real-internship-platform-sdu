@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../lib/crypto';
 
@@ -23,7 +23,7 @@ import { migrate } from './migrate';
 import '../lib/dbNode';
 
 /** SQL literal for a bound value (used when the seed is written to a .sql file for `wrangler d1 execute`). */
-const lit = (v: unknown): string => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? '1' : '0') : `'${String(v).replace(/'/g, "''")}'`);
+const lit = (v: unknown): string => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? '1' : '0') : v instanceof Uint8Array ? `X'${Buffer.from(v).toString('hex')}'` : `'${String(v).replace(/'/g, "''")}'`);
 const inline = (s: Stmt) => s.sql.replace(/\$(\d+)/g, (_, n) => lit(s.params?.[Number(n) - 1])) + ';';
 const uuid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -65,6 +65,18 @@ export async function buildSeed(): Promise<Stmt[]> {
     const id = uuid(); eids[e[0]] = id;
     out.push({ sql: `INSERT INTO users (id, role, email, phone, password_hash, status, preferred_language) VALUES ($1, 'employer', $2, $3, $4, $5, 'en')`, params: [id, e[0], e[1], demoHash, e[10]] });
     out.push({ sql: `INSERT INTO employer_profiles (user_id, company_name, company_lc, bin, industry_key, size_key, city_key, contact_name, contact_surname, position, review_status, reviewed_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, params: [id, e[2], e[2].toLocaleLowerCase(), e[3], e[4], e[5], e[6], e[7], e[8], e[9], e[10] === 'active' ? 'approved' : 'pending', e[10] === 'active' ? now() : null] });
+  }
+  // Demo company logos (uploaded by the employer in production). Bundled here so the showcase looks like a real job board.
+  const demoLogos: Record<string, string> = { 'hr@kaspi-demo.kz': 'kaspi.png', 'talent@epam-demo.kz': 'epam.png' };
+  for (const [email, file] of Object.entries(demoLogos)) {
+    const id = eids[email];
+    if (!id) continue;
+    const bytes = new Uint8Array(readFileSync(new URL(`./demo-logos/${file}`, import.meta.url)));
+    out.push({
+      sql: `INSERT INTO company_logos (company_id, mime, content, updated_at) VALUES ($1, 'image/png', $2, $3)
+            ON CONFLICT (company_id) DO UPDATE SET mime = 'image/png', content = $2, updated_at = $3`,
+      params: [id, bytes, now()],
+    });
   }
   const V: [string, string, string, string, string, string, number | null, number | null, string[]][] = [
     ['hr@kaspi-demo.kz', 'Data Analyst Intern', 'Work with the analytics team on dashboards, SQL reports and A/B tests for our consumer products. You will own a small project from data collection to the final presentation.', 'internship', 'finance_banking', 'almaty', 250000, 350000, ['Python', 'SQL', 'Power BI', 'Data Analysis']],

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, Link } from 'react-router-dom';
+import { Navigate, Route, Routes, Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Shell } from './components/Shell';
 import type { Role } from '@sdu/shared';
@@ -34,10 +34,18 @@ const AiStudio = lazy(() => import('./pages/app/AiStudio').then((m) => ({ defaul
 const ResumeBuilder = lazy(() => import('./pages/app/ResumeBuilder').then((m) => ({ default: m.ResumeBuilder })));
 const ResumeEditor = lazy(() => import('./pages/app/ResumeEditor').then((m) => ({ default: m.ResumeEditor })));
 const PublicResume = lazy(() => import('./pages/PublicResume').then((m) => ({ default: m.PublicResume })));
+const PublicJobs = lazy(() => import('./pages/PublicJobs').then((m) => ({ default: m.PublicJobs })));
+const PublicVacancy = lazy(() => import('./pages/PublicVacancy').then((m) => ({ default: m.PublicVacancy })));
+const PublicCompany = lazy(() => import('./pages/PublicCompany').then((m) => ({ default: m.PublicCompany })));
 const Unsubscribe = lazy(() => import('./pages/Unsubscribe').then((m) => ({ default: m.Unsubscribe })));
 const MessagesList = lazy(() => import('./pages/app/Messages').then((m) => ({ default: m.MessagesList })));
 const MessageThread = lazy(() => import('./pages/app/Messages').then((m) => ({ default: m.MessageThread })));
 const VacancySearch = lazy(() => import('./pages/app/VacancySearch').then((m) => ({ default: m.VacancySearch })));
+
+function InternshipsRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/vacancies${search}`} replace />;
+}
 
 function PageFallback() {
   return <div role="status" aria-busy="true" className="flex min-h-[40vh] items-center justify-center"><span className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-navy" /></div>;
@@ -65,6 +73,9 @@ export default function App() {
       <Route path="/login" element={<AuthPage tab="login" />} />
       <Route path="/register" element={<AuthPage tab="register" />} />
       <Route path="/unsubscribe" element={<Unsubscribe />} />
+      <Route path="/jobs" element={<PublicJobs />} />
+      <Route path="/jobs/:id" element={<PublicVacancy />} />
+      <Route path="/companies/:id" element={<PublicCompany />} />
       <Route path="/r/:slug" element={<PublicResume />} />
       <Route path="/recover" element={<AuthPage tab="recover" />} />
       <Route element={<AppLayout />}>
@@ -80,6 +91,7 @@ export default function App() {
         <Route path="/ai" element={<Only roles={['student']}><AiStudio /></Only>} />
         <Route path="/cv" element={<Only roles={['student']}><CvPage /></Only>} />
         <Route path="/vacancies" element={<Only roles={['student']}><VacancySearch /></Only>} />
+        <Route path="/internships" element={<InternshipsRedirect />} />
         <Route path="/recommendations" element={<Only roles={['student']}><Recommendations /></Only>} />
         <Route path="/applications" element={<Only roles={['student']}><MyApplications /></Only>} />
         <Route path="/vacancies/mine" element={<Only roles={['employer']}><MyVacancies /></Only>} />

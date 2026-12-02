@@ -12,7 +12,7 @@ test.describe('hh-style features', () => {
     await expect(page.getByRole('img', { name: 'SDU University' }).first()).toBeVisible();
     await page.getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Найдите первую работу');
-    await page.getByRole('link', { name: 'Войти' }).click();
+    await page.getByRole('banner').getByRole('link', { name: 'Войти' }).click();
     await expect(page).toHaveURL(/\/login/);
     expect(await page.locator('body').innerText()).not.toMatch(/\bhome\.[a-z]/i);
   });
@@ -33,7 +33,7 @@ test.describe('hh-style features', () => {
 
     const s = await sc.newPage();
     await uiLogin(s, 'student', stu.id);
-    await nav(s, 'Internships').click();
+    await nav(s, 'Vacancies').click();
     await s.getByLabel('Salary from, ₸').fill('321000');
     const card = s.getByRole('listitem').filter({ hasText: title });
     await expect(card.getByText('321,000 – 421,000 ₸')).toBeVisible();

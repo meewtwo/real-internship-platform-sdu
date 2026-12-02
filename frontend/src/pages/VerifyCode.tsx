@@ -62,7 +62,7 @@ export function VerifyCode({ pending, onVerified, onBack, onPendingChange }: {
         <CodeBoxes value={code} onChange={(c) => { setCode(c); setError(''); }} invalid={!!error} disabled={busy} onComplete={(c) => void verify(c)} />
         <p role="alert" aria-live="assertive" className={`mt-2 min-h-[2.2rem] text-[12px] leading-[15px] ${error ? 'font-semibold text-danger-text' : 'text-ok-text'}`}>{error || info}</p>
         <button type="submit" disabled={code.length !== 6 || busy}
-          className="mx-auto flex h-11 w-full max-w-xs items-center justify-center gap-2 rounded-lg bg-navy hover:bg-navy-deep btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
+          className="mx-auto flex h-11 w-full max-w-xs items-center justify-center gap-2 rounded-lg bg-orange-dark hover:bg-[#8f3f08] btn-press text-[15px] font-extrabold text-white   disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none">
           {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />{t('auth:verify.submitting')}</> : t('auth:verify.submit')}
         </button>
       </form>

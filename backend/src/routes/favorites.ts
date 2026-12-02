@@ -8,7 +8,11 @@ favorites.use('*', requireAuth('student'));
 
 favorites.get('/', async (c) => {
   const uid = c.var.auth!.user.id;
-  const { rows } = await c.var.db.query<VacancyRow>(`${VACANCY_SELECT} JOIN favorites f ON f.vacancy_id = v.id AND f.user_id = $1 WHERE ${STUDENT_VISIBLE} ORDER BY f.created_at DESC LIMIT 200`, [uid]);
+  // Keep closed or expired saved vacancies visible (with status/expired flags) instead of disappearing silently; drafts stay hidden.
+  const { rows } = await c.var.db.query<VacancyRow>(
+    `${VACANCY_SELECT} JOIN favorites f ON f.vacancy_id = v.id AND f.user_id = $1 WHERE v.status IN ('published', 'closed') AND ep.review_status = 'approved' ORDER BY f.created_at DESC LIMIT 200`,
+    [uid],
+  );
   const s = await loadStudentSignal(c.var.db, uid);
   return c.json({ items: rows.map((v) => ({ ...toVacancyDto(v), match: matchFor(s, v), favorite: true })) });
 });

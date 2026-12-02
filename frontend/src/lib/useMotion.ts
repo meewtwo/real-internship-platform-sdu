@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** Counts up to `value` once (instant when the user prefers reduced motion). */
 export function useCountUp(value: number, ms = 900): number {
@@ -13,15 +13,3 @@ export function useCountUp(value: number, ms = 900): number {
   return n;
 }
 
-/** Adds the `in` class when the element scrolls into view (CSS `.reveal`). */
-export function useReveal<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const el = ref.current; if (!el) return;
-    if (!('IntersectionObserver' in window)) { el.classList.add('in'); return; }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.classList.add('in'); io.disconnect(); } }, { threshold: 0.15 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  return ref;
-}

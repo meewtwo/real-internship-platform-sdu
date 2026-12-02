@@ -1,4 +1,4 @@
-import { Bell, Briefcase, CalendarCheck, CheckCircle2, MailPlus, MessageSquare, Sparkles, UserPlus } from 'lucide-react';
+import { Bell, Briefcase, CalendarCheck, CheckCircle2, MailPlus, MessageSquare, Target, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { Card, LoadState, PageHeader, btnGhost } from '../../components/ui';
@@ -8,7 +8,7 @@ import { usePageTitle } from '../../lib/usePageTitle';
 import { useApi } from '../../lib/useApi';
 
 interface N { id: string; kind: string; params: Record<string, unknown>; link: string | null; read: boolean; createdAt: string }
-const ICON: Record<string, React.ReactNode> = { new_application: <UserPlus size={18} />, status_changed: <Briefcase size={18} />, new_match: <Sparkles size={18} />, employer_approved: <CheckCircle2 size={18} />, invitation: <MailPlus size={18} />, new_message: <MessageSquare size={18} />, interview_update: <CalendarCheck size={18} /> };
+const ICON: Record<string, React.ReactNode> = { new_application: <UserPlus size={18} />, status_changed: <Briefcase size={18} />, new_match: <Target size={18} />, employer_approved: <CheckCircle2 size={18} />, invitation: <MailPlus size={18} />, new_message: <MessageSquare size={18} />, interview_update: <CalendarCheck size={18} /> };
 
 export function Notifications() {
   const ctx = useOutletContext<{ refreshUnread?: () => void } | undefined>();
@@ -29,7 +29,7 @@ export function Notifications() {
   };
   const readAll = async () => { await api('POST', '/api/notifications/read-all'); onChange?.(); await reload(); };
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader title={t('app:notif.title')} actions={data && data.unread > 0 ? <button type="button" className={btnGhost} onClick={() => void readAll()}>{t('app:notif.markAll')}</button> : undefined} />
       <LoadState loading={loading && !data} error={error} empty={!!data && data.items.length === 0} emptyText={t('app:notif.empty')} />
       <ul className="space-y-2">

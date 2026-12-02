@@ -61,7 +61,7 @@ export const studentRegisterSchema = z.strictObject({
   studentId: field((v) => V.validateStudentId(v)),
   name: field(V.validatePersonName),
   surname: field(V.validatePersonName),
-  email: field(V.validateSduEmail),
+  email: field(V.validateStudentEmail),
   phone: field(V.validatePhone),
   city: field(V.validateCityKey),
   cityOther: raw().optional(),
@@ -107,7 +107,7 @@ export function validateStudentRegistration(input: unknown, now: Date = new Date
       const year = V.validateYear(i.yearOfStudy);
       const g = V.validateGraduation(i.graduation, year.ok ? year.value : null, now);
       if (!g.ok) out.graduation = g.code;
-      const email = V.validateSduEmail(i.email);
+      const email = V.validateStudentEmail(i.email);
       const name = V.validatePersonName(i.name);
       const surname = V.validatePersonName(i.surname);
       const sid = V.validateStudentId(i.studentId);
